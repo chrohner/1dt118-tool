@@ -133,7 +133,7 @@
     return null;
   }
   function objType(x) {
-    if (x === 'db') return 'socket:db';
+    if (x === 'sockDB' || x === 'db') return 'socket:db';          // the slides' name since 2026-12-06; 'db' kept for older CSV files
     if (x.startsWith('sockB')) return 'socket:backup';
     if (x.startsWith('sock')) return 'socket:external';
     if (x.endsWith('.php')) return 'file:php';
@@ -152,7 +152,7 @@
   // Each rule takes the whole timeline (all days, in order) and returns, per day, the indices of the flagged
   // events in that day's log, and whether the day is scored (a rarity rule needs N earlier days).
 
-  const isSock = x => x.startsWith('sock');
+  const isSock = x => objType(x) === 'socket:external' || objType(x) === 'socket:backup';   // the database connection is one long-lived socket
   function edgeKey(e, naming, day) {
     if (naming === 'type') return etype(e).map(String).join(' ');
     const id = x => (naming === 'address' && isSock(x)) ? `${x}#${day}:${e[0]}` : x;   // every connection new

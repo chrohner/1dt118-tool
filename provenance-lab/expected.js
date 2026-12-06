@@ -4,21 +4,21 @@ window.PL_EXPECTED = {
   "untimed": [
    "app.php",
    "cron",
-   "db",
    "export.csv",
    "sh",
    "sockA1",
    "sockA2",
+   "sockDB",
    "sockX",
    "w1"
   ],
   "back": [
    [
     "app.php",
-    "db",
     "export.csv",
     "sockA1",
     "sockA2",
+    "sockDB",
     "sockX",
     "w1"
    ],
@@ -36,10 +36,10 @@ window.PL_EXPECTED = {
   ],
   "backPartitioned": [
    [
-    "db",
     "export.csv",
     "sockA1",
     "sockA2",
+    "sockDB",
     "w1u2",
     "w1u3"
    ],
@@ -54,9 +54,9 @@ window.PL_EXPECTED = {
   ],
   "backWrongSplit": [
    [
-    "db",
     "export.csv",
     "sockA2",
+    "sockDB",
     "w1u2",
     "w1u3"
    ],
@@ -104,10 +104,10 @@ window.PL_EXPECTED = {
   "backNoWrite": [
    [
     "app.php",
-    "db",
     "export.csv",
     "sockA1",
     "sockA2",
+    "sockDB",
     "sockX",
     "w1"
    ],
@@ -147,9 +147,9 @@ window.PL_EXPECTED = {
   ],
   "entitiesWindow1to7": [
    "app.php",
-   "db",
    "export.csv",
    "sockA1",
+   "sockDB",
    "sockX",
    "w1"
   ],
@@ -294,15 +294,15 @@ window.PL_EXPECTED = {
    },
    {
     "t": 6,
-    "s": "db",
+    "s": "sockDB",
     "d": "w1",
     "status": "now",
-    "reason": "keep: db joins (6)",
+    "reason": "keep: sockDB joins (6)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
      "export.csv": 12,
-     "db": 6
+     "sockDB": 6
     },
     "kept": [
      6,
@@ -322,7 +322,7 @@ window.PL_EXPECTED = {
      "sockA2": 14,
      "w1": 14,
      "export.csv": 12,
-     "db": 6,
+     "sockDB": 6,
      "sockA1": 5
     },
     "kept": [
@@ -344,7 +344,7 @@ window.PL_EXPECTED = {
      "sockA2": 14,
      "w1": 14,
      "export.csv": 12,
-     "db": 6,
+     "sockDB": 6,
      "sockA1": 5
     },
     "kept": [
@@ -358,15 +358,15 @@ window.PL_EXPECTED = {
    },
    {
     "t": 3,
-    "s": "db",
+    "s": "sockDB",
     "d": "w1",
     "status": "now",
-    "reason": "keep: db already in",
+    "reason": "keep: sockDB already in",
     "thr": {
      "sockA2": 14,
      "w1": 14,
      "export.csv": 12,
-     "db": 6,
+     "sockDB": 6,
      "sockA1": 5
     },
     "kept": [
@@ -389,7 +389,7 @@ window.PL_EXPECTED = {
      "sockA2": 14,
      "w1": 14,
      "export.csv": 12,
-     "db": 6,
+     "sockDB": 6,
      "sockA1": 5,
      "sockX": 2
     },
@@ -414,7 +414,7 @@ window.PL_EXPECTED = {
      "sockA2": 14,
      "w1": 14,
      "export.csv": 12,
-     "db": 6,
+     "sockDB": 6,
      "sockA1": 5,
      "sockX": 2,
      "app.php": 1

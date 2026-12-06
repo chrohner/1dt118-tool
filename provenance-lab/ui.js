@@ -13,7 +13,7 @@
   const isProcName = x => PL.kind(x) !== null || /^w\du\d+$/.test(x);
 
   /* ---------- the logs ---------- */
-  const LABELS = { sockX: 'X', sockS: 'S', 'app.php': 'app.php', w1: 'w1', w2: 'w2', db: 'db', cron: 'cron' };
+  const LABELS = { sockX: 'X', sockS: 'S', 'app.php': 'app.php', w1: 'w1', w2: 'w2', sockDB: 'sockDB', cron: 'cron' };
   function getLog(id) {
     if (id === 'toy') {
       const log = D.toy.log.map((e, i) => withI(e, i));
