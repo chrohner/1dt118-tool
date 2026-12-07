@@ -11,6 +11,11 @@
   const parseHM = s => { const m = String(s).trim().match(/^(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?$/); return m ? 3600 * +m[1] + 60 * (+m[2] || 0) + (+m[3] || 0) : null; };
   const OPS = ['recv', 'send', 'read', 'write', 'fork'];
   const isProcName = x => PL.kind(x) !== null || /^w\du\d+$/.test(x);
+  // the script names units w1u1, w1u2, ...; the slides call them u1, u2, ...
+  const dn = x => { const m = String(x).match(/^w1u(\d+)$/); return m ? 'u' + m[1] : x; };
+  // the slides' two ways of writing an event: as a log line (subject operation object) and as source -> sink
+  const logForm = e => { const [subj, obj] = (e[3] === 'recv' || e[3] === 'read') ? [e[2], e[1]] : [e[1], e[2]]; return `${dn(subj)} ${e[3]} ${dn(obj)}`; };
+  const arrowForm = e => `${dn(e[1])} → ${dn(e[2])}`;
 
   /* ---------- the logs ---------- */
   const LABELS = { sockX: 'X', sockS: 'S', 'app.php': 'app.php', w1: 'w1', w2: 'w2', sockDB: 'sockDB', cron: 'cron' };
@@ -107,7 +112,7 @@
         const cx = (x1 + x2) / 2 + nx * off * (big ? 1 : 1), cy = (y1 + y2) / 2 + ny * off;
         const a = clip(x1, y1, size[e[1]], cx, cy), b = clip(x2, y2, size[e[2]], cx, cy);
         const id = grp.map(g => g.i).join(',');
-        const title = grp.map(g => `${L.fmt(g[0])}  ${g[1]} → ${g[2]}  ${g[3]}`).join('\n');
+        const title = grp.map(g => `${L.fmt(g[0])}  ${logForm(g)}   (${arrowForm(g)})`).join('\n');
         edgeSvg.push({ r: rank[cl], s: `<g class="ev" data-ev="${id}"><path class="edge ${cl}" d="M${a[0]},${a[1]} Q${cx},${cy} ${b[0]},${b[1]}" marker-end="url(#m-${cl})"/>` +
           `<path d="M${a[0]},${a[1]} Q${cx},${cy} ${b[0]},${b[1]}" stroke="transparent" stroke-width="10" fill="none"><title>${esc(title)}</title></path>` +
           (big && opts.labels ? `<text class="elab lbl ${cl === 'dim' || cl === 'removed' ? 'dim' : ''}" x="${0.25 * a[0] + 0.5 * cx + 0.25 * b[0] + nx * off * 0.25}" y="${0.25 * a[1] + 0.5 * cy + 0.25 * b[1] + ny * off * 0.25 + 3}" text-anchor="middle">${esc(grp[0][3])}@${esc(L.fmt(grp[0][0]))}</text>` : '') + '</g>' });
@@ -116,10 +121,12 @@
     edgeSvg.sort((a, b) => a.r - b.r).forEach(x => out.push(x.s));
     for (const x of ents) {
       const [px, py] = pos[x], [hw, hh] = size[x], proc = L.custom ? L.procs.has(x) : isProcName(x);
-      const shape = proc ? `<ellipse class="shape" cx="${px}" cy="${py}" rx="${hw}" ry="${hh}"/>` : `<rect class="shape" x="${px - hw}" y="${py - hh}" width="${2 * hw}" height="${2 * hh}" rx="3"/>`;
-      const lab = big ? `<text class="mono" x="${px}" y="${py + 4}" text-anchor="middle">${esc(x)}</text>`
+      const dp = opts.ncls(x).includes('dp'), g2 = big ? 3.5 : 2.5;
+      const outline = (cls, d) => proc ? `<ellipse class="${cls}" cx="${px}" cy="${py}" rx="${hw + d}" ry="${hh + d}"/>` : `<rect class="${cls}" x="${px - hw - d}" y="${py - hh - d}" width="${2 * (hw + d)}" height="${2 * (hh + d)}" rx="${3 + d}"/>`;
+      const shape = (dp ? outline('dpouter', g2) : '') + outline('shape', 0);
+      const lab = big ? `<text class="mono" x="${px}" y="${py + 4}" text-anchor="middle">${esc(dn(x))}</text>`
         : (dayLabel(x) ? `<text class="lbl" x="${px + 8}" y="${py + 4}" font-size="10">${esc(dayLabel(x))}</text>` : '');
-      out.push(`<g class="node ${proc ? 'proc' : ''} ${opts.ncls(x)}" data-ent="${esc(x)}"><title>${esc(x)}</title>${shape}${lab}</g>`);
+      out.push(`<g class="node ${proc ? 'proc' : ''} ${opts.ncls(x)}" data-ent="${esc(x)}"><title>${esc(dn(x))}${dp ? ' (detection point)' : ''}</title>${shape}${lab}</g>`);
     }
     svg.setAttribute('viewBox', `0 0 ${Math.max(maxX, 300)} ${maxY}`);
     svg.innerHTML = out.join('');
@@ -146,7 +153,7 @@
       out.push(`<line class="lane" x1="${left}" x2="${W - 10}" y1="${Y(i)}" y2="${Y(i)}"/>`);
       const ts = opts.life.filter(e => e[1] === x || e[2] === x).map(e => e[0]);
       if (ts.length) out.push(`<line class="life" x1="${X(Math.max(t0, Math.min(...ts)))}" x2="${X(Math.min(t1, Math.max(...ts)))}" y1="${Y(i)}" y2="${Y(i)}"/>`);
-      out.push(`<text class="mono ${opts.ncls(x) === 'out' ? 'tick' : ''}" x="${left - 6}" y="${Y(i) + 3.5}" text-anchor="end" data-ent="${esc(x)}" style="cursor:pointer;font-size:${lh < 14 ? 9 : 10.5}px${opts.ncls(x) === 'hit' ? ';font-weight:700;fill:#00825E' : ''}${opts.ncls(x).includes('dp') ? ';fill:#C45600;font-weight:700' : ''}">${esc(x)}</text>`);
+      out.push(`<text class="mono ${opts.ncls(x) === 'out' ? 'tick' : ''}" x="${left - 6}" y="${Y(i) + 3.5}" text-anchor="end" data-ent="${esc(x)}" style="cursor:pointer;font-size:${lh < 14 ? 9 : 10.5}px${opts.ncls(x).includes('hit') ? ';font-weight:700;fill:#00825E' : ''}${opts.ncls(x).includes('dp') ? ';fill:#C45600;font-weight:700' : ''}">${esc(dn(x))}</text>`);
     });
     const yb = Y(lanes.length - 1) + 16;
     if (L.toy) for (let t = 1; t <= 14; t++) out.push(`<text class="tick" x="${X(t)}" y="${yb}" text-anchor="middle">${t}</text>`);
@@ -158,7 +165,7 @@
       const cl = opts.cls(e), x = X(e[0]), ya = Y(idx.get(e[1])), yb2 = Y(idx.get(e[2])), dir = yb2 > ya ? 1 : -1;
       const mk = cl === 'miss' ? 'alert' : cl;
       out.push(`<g class="ev" data-ev="${e.i}"><line class="edge ${cl === 'miss' ? 'alert' : cl}" ${cl === 'miss' ? 'stroke-dasharray="3 2"' : ''} x1="${x}" x2="${x}" y1="${ya + dir * 2}" y2="${yb2 - dir * 3}" marker-end="url(#m-${mk})"/>` +
-        `<line x1="${x}" x2="${x}" y1="${ya}" y2="${yb2}" stroke="transparent" stroke-width="7"><title>${esc(`${L.fmt(e[0])}  ${e[1]} → ${e[2]}  ${e[3]}`)}</title></line></g>`);
+        `<line x1="${x}" x2="${x}" y1="${ya}" y2="${yb2}" stroke="transparent" stroke-width="7"><title>${esc(`${L.fmt(e[0])}  ${logForm(e)}   (${arrowForm(e)})`)}</title></line></g>`);
     });
     svg.setAttribute('viewBox', `0 0 ${W} ${yb + 6}`);
     svg.innerHTML = out.join('');
@@ -185,8 +192,8 @@
     drawTimeline($('tl-log'), L, { lanes: L.lanes ? L.lanes.filter(x => ents.includes(x)) : ents, events: L.log, life: L.log, cls, ncls: () => '' });
     $('evcount').textContent = `· ${L.log.length}`;
     const lab = L.log.some(e => e.length > 4) && !L.day;
-    $('evtable').innerHTML = '<table><tr><th class="num">t</th><th>source → sink</th><th>op</th>' + (lab ? '<th>label</th>' : '') + '</tr>' +
-      PL.sortLog(L.log).map(e => `<tr class="click ${selEv.has(e.i) || (sel.ent && (e[1] === sel.ent || e[2] === sel.ent)) ? 'sel' : ''}" data-ev="${e.i}"><td class="num mono">${esc(L.fmt(e[0]))}</td><td class="mono">${esc(e[1])} → ${esc(e[2])}</td><td>${esc(e[3])}</td>${lab ? `<td>${e[4] ? 'attack' : ''}</td>` : ''}</tr>`).join('') + '</table>';
+    $('evtable').innerHTML = '<table><tr><th class="num">t</th><th>log line <span class="gl">(subject operation object)</span></th><th>edge <span class="gl">(source → sink)</span></th>' + (lab ? '<th>label</th>' : '') + '</tr>' +
+      PL.sortLog(L.log).map(e => `<tr class="click ${selEv.has(e.i) || (sel.ent && (e[1] === sel.ent || e[2] === sel.ent)) ? 'sel' : ''}" data-ev="${e.i}"><td class="num mono">${esc(L.fmt(e[0]))}</td><td class="mono">${esc(logForm(e))}</td><td class="mono">${esc(arrowForm(e))}</td>${lab ? `<td>${e[4] ? 'attack' : ''}</td>` : ''}</tr>`).join('') + '</table>';
   }
 
   /* ---------- tab 2: trace ---------- */
@@ -194,7 +201,7 @@
     ['Reachability, ignoring time', { dir: 'back', ent: 'sockA2', t: 14, untimed: true }],
     ['Backtrack from sockA2 at t=14', { dir: 'back', ent: 'sockA2', t: 14 }],
     ['Step through the backtrack', { dir: 'back', ent: 'sockA2', t: 14, k: 0 }],
-    ['Forward from sockA1 at t=5', { dir: 'fwd', ent: 'sockA1', t: 5 }],
+    ['Forward track from sockA1 at t=5', { dir: 'fwd', ent: 'sockA1', t: 5 }],
     ['One unit per request', { dir: 'back', ent: 'sockA2', t: 14, part: 'units' }],
     ['Misplaced unit boundary', { dir: 'back', ent: 'sockA2', t: 14, part: 'wrong' }],
     ['No receive events', { dir: 'back', ent: 'sockA2', t: 14, drop: 'recv' }],
@@ -208,7 +215,7 @@
     ['Day 31, window B (14:00–14:30)', { dir: 'back', ent: 'sockA2', t: h(14, 41), win: [h(14, 0), h(14, 30)] }],
     ['Day 31, window C (14:30–15:00)', { dir: 'back', ent: 'sockA2', t: h(14, 41), win: [h(14, 30), h(15, 0)] }],
     ['Day 31, the whole day (D)', { dir: 'back', ent: 'sockA2', t: h(14, 41) }],
-    ['Day 31, forward from A1 in window B', { dir: 'fwd', ent: 'sockA1', t: h(14, 5), win: [h(14, 0), h(14, 30)] }],
+    ['Day 31, forward track from A1 in window B', { dir: 'fwd', ent: 'sockA1', t: h(14, 5), win: [h(14, 0), h(14, 30)] }],
   ];
   function applyPreset(logId, p) {
     Object.assign(S.tr, { logId, dir: p.dir, ent: p.ent, t: p.t, untimed: !!p.untimed, ops: new Set(OPS), win: p.win || null, part: p.part || 'none', k: p.k === undefined ? null : p.k });
@@ -281,15 +288,15 @@
     drawGraph($('g-tr'), L, { ents, events, cls, ncls, labels: true });
     const lanes = L.lanes ? L.lanes.flatMap(x => x === 'w1' && ents.some(y => /^w1u/.test(y)) ? ['w1'].concat(ents.filter(y => /^w1u/.test(y))) : [x]).filter(x => ents.includes(x)) : ents;
     drawTimeline($('tl-tr'), L, { lanes, events, life: events, cls, ncls, shade: T.win });
-    const how = T.untimed ? 'plain reachability' : (T.dir === 'back' ? 'backward trace' : 'forward trace');
+    const how = T.untimed ? 'plain reachability' : (T.dir === 'back' ? 'backtracking' : 'forward tracking');
     $('tr-title').textContent = `· ${L.name}: ${how} from ${T.ent} at ${L.fmt(T.t)}`;
     // steps
     $('st-back').disabled = $('st-next').disabled = T.untimed || !r.inView;
-    $('stepgl').textContent = T.untimed ? '' : `· ${T.dir === 'back' ? 'the log read backwards, from the last event' : 'the log read forwards, from the first event'}; ${T.k === null ? 'all steps' : `step ${r.k} of ${r.steps.length}`}`;
+    $('stepgl').textContent = T.untimed ? '' : `· ${T.dir === 'back' ? 'the log read backwards, from the latest event; keep an event if its sink is in the trace and t ≤ the sink\'s threshold' : 'the log read forwards, from the earliest event; keep an event if its source is in the trace and t ≥ the time it joined'}; ${T.k === null ? 'all steps' : `step ${r.k} of ${r.steps.length}`}`;
     $('steppanel').hidden = T.untimed || !r.inView;
     const shown = T.k === null ? r.steps : r.steps.slice(0, r.k);
-    $('steptable').innerHTML = '<table><tr><th class="num">#</th><th class="num">t</th><th>event</th><th>decision</th></tr>' +
-      shown.map((s, i) => `<tr class="${i === r.k - 1 && T.k !== null ? 'sel' : ''}"><td class="num">${i + 1}</td><td class="num mono">${esc(L.fmt(s.t))}</td><td class="mono">${esc(s.s)} → ${esc(s.d)} ${esc(s.op)}</td><td class="${s.status === 'now' ? 'k-keep' : 'k-skip'}">${esc(fmtReason(s.reason, L))}</td></tr>`).join('') + '</table>';
+    $('steptable').innerHTML = '<table><tr><th class="num">#</th><th class="num">t</th><th>event <span class="gl">(source → sink)</span></th><th>log line</th><th>decision</th></tr>' +
+      shown.map((s, i) => `<tr class="${i === r.k - 1 && T.k !== null ? 'sel' : ''}"><td class="num">${i + 1}</td><td class="num mono">${esc(L.fmt(s.t))}</td><td class="mono">${esc(arrowForm(s.ev))}</td><td class="mono" style="color:var(--secondary)">${esc(logForm(s.ev))}</td><td class="${s.status === 'now' ? 'k-keep' : 'k-skip'}">${esc(fmtReason(s.reason, L))}</td></tr>`).join('') + '</table>';
     // result
     const rows = Object.entries(r.thr).sort((a, b) => T.dir === 'back' ? b[1] - a[1] : a[1] - b[1]);
     let html = '';
@@ -297,21 +304,24 @@
     else {
       html += `<p><span class="big">${r.ents.size}</span> entities, <span class="big">${r.kept.size}</span> events${T.k !== null && r.k < r.steps.length ? ' so far' : ''}</p>`;
       if (T.untimed) html += `<p class="hint">Plain reachability follows every arrow regardless of time, so an event that happened after its effect can look like a cause.</p>`;
-      else html += `<table><tr><th>entity</th><th class="num">threshold</th></tr>${rows.map(([x, t]) => `<tr><td class="mono">${esc(x)}</td><td class="num mono">${esc(L.fmt(t))}</td></tr>`).join('')}</table>
-        <p class="hint">${T.dir === 'back' ? 'Threshold: the latest time at which an event into this entity can still have affected the detection point.' : 'Threshold: the earliest time from which an event out of this entity can carry the influence on.'}</p>`;
+      else html += `<table><tr><th>entity</th><th class="num">${T.dir === 'back' ? 'threshold' : 'joined at'}</th></tr>${rows.map(([x, t]) => `<tr><td class="mono">${esc(dn(x))}</td><td class="num mono">${esc(L.fmt(t))}</td></tr>`).join('')}</table>
+        <p class="hint">${T.dir === 'back' ? 'Threshold of an entity in the trace: the latest time at which an event can occur and still matter for it (King and Chen\'s time threshold).' : 'Forward tracking keeps an event if its source is in the trace and the event is no earlier than the time the source joined.'}</p>`;
+      // entry point: where the attack entered the host; in a backtrack, the connections from outside are the candidates
+      const ext = [...r.ents].filter(x => x !== T.ent && PL.objType(x) === 'socket:external').sort();
+      if (T.dir === 'back' && !T.untimed && ext.length) html += `<p class="shelf"><b>Candidate entry points</b> (connections from outside in the trace): ${ext.map(x => `<span class="mono">${esc(x)}</span>`).join(', ')}. The <b>entry point</b> is where the attack entered the host; the trace narrows it down but does not say which one it is.</p>`;
       if (r.view.length < L.log.length) html += `<p class="hint">${L.log.length - r.view.length} of ${L.log.length} events are not in this view (dotted).</p>`;
     }
     $('trres').innerHTML = html;
-    $('st-note').textContent = T.k === null ? '' : (r.now ? `t=${L.fmt(r.now.t)}: ${r.now.s} → ${r.now.d} · ${fmtReason(r.now.reason, L)}` : 'Press step to read the first event.');
+    $('st-note').textContent = T.k === null ? '' : (r.now ? `t=${L.fmt(r.now.t)}: ${arrowForm(r.now.ev)} (${logForm(r.now.ev)}) · ${fmtReason(r.now.reason, L)}` : 'Press step to read the first event.');
     renderCompare(r);
   }
-  const fmtReason = (s, L) => L.toy ? s : s.replace(/\((\d+)\)/g, (m, t) => `(${L.fmt(+t)})`);
+  const fmtReason = (s, L) => (L.toy ? s : s.replace(/\((\d+)\)/g, (m, t) => `(${L.fmt(+t)})`)).replace(/w1u(\d+)/g, 'u$1');
   function describe(L, T) {
     const v = [];
     if (T.ops.size < OPS.length) v.push('without ' + OPS.filter(o => !T.ops.has(o) && L.log.some(e => e[3] === o)).join(', '));
     if (T.win) v.push(`window ${L.fmt(T.win[0])}–${L.fmt(T.win[1])}`);
     if (T.part !== 'none' && L.toy) v.push(T.part === 'units' ? 'one unit per request' : 'misplaced units');
-    return `${L.name}: ${T.untimed ? 'reachability' : T.dir === 'back' ? 'backward' : 'forward'} from ${T.ent}@${L.fmt(T.t)}${v.length ? ', ' + v.join(', ') : ''}`;
+    return `${L.name}: ${T.untimed ? 'reachability' : T.dir === 'back' ? 'backtrack' : 'forward track'} from ${T.ent}@${L.fmt(T.t)}${v.length ? ', ' + v.join(', ') : ''}`;
   }
   function renderCompare(r) {
     const T = S.tr, cur = { desc: describe(r.L, T), ents: new Set(r.ents), n: r.kept.size };
@@ -321,7 +331,7 @@
     $('cmp').innerHTML = `<table><tr><th></th><th class="num">entities</th><th class="num">events</th></tr>
       <tr><td>pinned: ${esc(p.desc)}</td><td class="num">${p.ents.size}</td><td class="num">${p.n}</td></tr>
       <tr><td>now: ${esc(cur.desc)}</td><td class="num">${cur.ents.size}</td><td class="num">${cur.n}</td></tr></table>
-      <p style="margin:6px 0 0;font-size:13px"><b class="k-keep">gained</b> ${gained.length ? gained.map(esc).join(', ') : '—'}<br><b>lost</b> ${lost.length ? lost.map(esc).join(', ') : '—'}</p>`;
+      <p style="margin:6px 0 0;font-size:13px"><b class="k-keep">gained</b> ${gained.length ? gained.map(x => esc(dn(x))).join(', ') : '—'}<br><b>lost</b> ${lost.length ? lost.map(x => esc(dn(x))).join(', ') : '—'}</p>`;
   }
 
   /* ---------- tab 3: detection ---------- */
@@ -416,8 +426,8 @@
     const cls = e => flagged.has(e.i) ? 'alert' : (e[4] ? 'miss' : 'dim');
     drawTimeline($('tl-det'), L, { lanes: L.lanes, events: L.log, life: L.log, cls, ncls: () => '' });
     const al = L.log.filter(e => flagged.has(e.i)).sort(PL.cmp);
-    $('alerts').innerHTML = al.length ? '<table><tr><th class="num">time</th><th>event</th><th>edge type</th><th>truth</th><th></th></tr>' + al.map(e =>
-      `<tr><td class="num mono">${hms(e[0])}</td><td class="mono">${esc(e[1])} → ${esc(e[2])} ${esc(e[3])}</td><td class="mono">${esc(PL.etype(e).join(' '))}</td><td class="${e[4] ? 'true' : 'false'}">${e[4] ? 'attack' : 'benign'}</td><td><button class="btn" data-traceday="${d.day}" data-ev="${e.i}" style="padding:1px 6px;font-size:12px">trace back</button></td></tr>`).join('') + '</table>'
+    $('alerts').innerHTML = al.length ? '<table><tr><th class="num">time</th><th>log line</th><th>edge type <span class="gl">(process, operation, object)</span></th><th>truth</th><th></th></tr>' + al.map(e =>
+      `<tr><td class="num mono">${hms(e[0])}</td><td class="mono">${esc(logForm(e))}</td><td class="mono">${esc(PL.etype(e).join(' '))}</td><td class="${e[4] ? 'true' : 'false'}">${e[4] ? 'attack' : 'benign'}</td><td><button class="btn" data-traceday="${d.day}" data-ev="${e.i}" style="padding:1px 6px;font-size:12px">trace back</button></td></tr>`).join('') + '</table>'
       : '<p class="hint">No alerts on this day.</p>';
     const missed = L.log.filter(e => e[4] && !flagged.has(e.i)).length;
     if (missed) $('alerts').insertAdjacentHTML('beforeend', `<p class="hint">${missed} attack events on this day were not flagged (dashed orange on the timeline).</p>`);

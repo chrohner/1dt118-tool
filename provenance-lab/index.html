@@ -70,7 +70,8 @@ svg .node .shape{fill:#fff;stroke:#666;stroke-width:1.5}
 svg .node.proc .shape{fill:#E6F1F8;stroke:var(--colS)}
 svg .node.hit .shape{fill:#D6EEE6;stroke:var(--colE);stroke-width:2.5}
 svg .node.out .shape{fill:#F7F7F7;stroke:#CCC} svg .node.out text{fill:#AAA}
-svg .node.dp .shape{stroke:var(--colA);stroke-width:3}
+svg .node.dp .shape{stroke:var(--colA);stroke-width:2}
+svg .node .dpouter{fill:none;stroke:var(--colA);stroke-width:2}
 svg .node.sel .shape{stroke:var(--ink);stroke-dasharray:3 2}
 svg .edge{fill:none;stroke:var(--colS);stroke-width:1.4;opacity:.85}
 svg .edge.kept{stroke:var(--colE);stroke-width:2.6;opacity:1}
@@ -98,7 +99,7 @@ svg .day rect{cursor:pointer}
 </header>
 <nav id="tabs" role="tablist">
   <button role="tab" data-tab="log" aria-selected="true">1 &nbsp;The record</button>
-  <button role="tab" data-tab="trace">2 &nbsp;Trace back and forward</button>
+  <button role="tab" data-tab="trace">2 &nbsp;Tracing back and forward</button>
   <button role="tab" data-tab="detect">3 &nbsp;Detection rules</button>
   <button role="tab" data-tab="about">About</button>
 </nav>
@@ -108,7 +109,7 @@ svg .day rect{cursor:pointer}
   <div class="grid">
     <div>
       <div class="panel"><h2>Provenance graph <span class="gl">&middot; a node is an entity, an edge one recorded event (source &rarr; sink)</span></h2><svg id="g-log"></svg></div>
-      <div class="panel"><h2>Timeline <span class="gl">&middot; one lane per entity; each event an arrow at its time</span></h2><svg id="tl-log"></svg></div>
+      <div class="panel"><h2>Timeline <span class="gl">&middot; when each entity was active in the record: one lane per entity, each event an arrow at its time</span></h2><svg id="tl-log"></svg><p class="hint">Bar: first to last recorded event, not the entity's lifetime.</p></div>
     </div>
     <div>
       <div class="card">
@@ -133,8 +134,8 @@ svg .day rect{cursor:pointer}
   <div class="grid">
     <div>
       <div class="panel"><h2>Graph <span class="gl" id="tr-title"></span></h2><svg id="g-tr"></svg>
-        <div class="legend"><span><i style="border-color:var(--colE);background:#D6EEE6"></i>in the trace</span><span><i style="border-color:var(--colA);border-width:3px"></i>detection point</span><span><i style="border-color:var(--ink);background:var(--ink);height:3px"></i>event being read</span><span><i style="border-color:#999;border-style:dashed;height:0"></i>not in the view</span></div></div>
-      <div class="panel"><h2>Timeline</h2><svg id="tl-tr"></svg></div>
+        <div class="legend"><span><i style="border-color:var(--colE);background:#D6EEE6"></i>in the trace</span><span><i style="border-color:var(--colA);border-style:double;border-width:4px"></i>detection point</span><span><i style="border-color:var(--ink);background:var(--ink);height:3px"></i>event being read</span><span><i style="border-color:#999;border-style:dashed;height:0"></i>not in the view</span></div></div>
+      <div class="panel"><h2>Timeline <span class="gl">&middot; when each entity was active in the record</span></h2><svg id="tl-tr"></svg><p class="hint">Bar: first to last recorded event, not the entity's lifetime. Shaded: the window.</p></div>
       <div class="panel" id="steppanel"><h2>The scan <span class="gl" id="stepgl"></span></h2><div class="scroll" id="steptable"></div></div>
     </div>
     <div>
@@ -145,19 +146,20 @@ svg .day rect{cursor:pointer}
       <div class="card">
         <h2>Detection point</h2>
         <div class="row"><label for="trlog">log</label><select id="trlog" style="grid-column:span 2"></select></div>
-        <div class="row"><label>direction</label><div class="chips" style="grid-column:span 2;margin:0"><button class="chip" data-dir="back">backward</button><button class="chip" data-dir="fwd">forward</button></div></div>
+        <div class="row"><label>direction</label><div class="chips" style="grid-column:span 2;margin:0"><button class="chip" data-dir="back">backtracking</button><button class="chip" data-dir="fwd">forward tracking</button></div></div>
         <div class="row"><label for="trent">entity</label><select id="trent" style="grid-column:span 2"></select></div>
         <div class="row"><label for="trt">time</label><select id="trt" style="grid-column:span 2"></select></div>
         <label class="lab" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="untimed">ignore time (plain reachability)</label>
       </div>
       <div class="card">
-        <h2>The view</h2>
-        <div class="lab">event types recorded</div><div class="checks" id="opchecks"></div>
+        <h2>The view <span class="gl">&middot; window, scope and granularity</span></h2>
         <div class="row"><label>window</label><span style="grid-column:span 2"><input type="text" id="wfrom"> to <input type="text" id="wto"> <button class="btn" id="wreset">all</button></span></div>
-        <div class="row" id="partrow"><label for="part">partition w1</label><select id="part" style="grid-column:span 2"><option value="none">no units</option><option value="units">one unit per request (t2&ndash;4, t5&ndash;7, t11&ndash;14)</option><option value="wrong">misplaced boundary (t2&ndash;5, t6&ndash;7, t11&ndash;14)</option></select></div>
+        <div class="row"><label>scope</label><span style="grid-column:span 2;font-size:13px;color:var(--secondary)">this host only (one log)</span></div>
+        <div class="lab" style="margin-top:6px">granularity: <b>coverage</b>, the event types the host records</div><div class="checks" id="opchecks"></div>
+        <div class="row" id="partrow"><label for="part">granularity: units of w1</label><select id="part" style="grid-column:span 2"><option value="none">no units</option><option value="units">one unit per request: u1 t2&ndash;4, u2 t5&ndash;7, u3 t11&ndash;14</option><option value="wrong">split at t=6: u1 t2&ndash;5, u2 t6&ndash;7, u3 t11&ndash;14</option></select></div>
       </div>
       <div class="card">
-        <h2>Run the trace</h2>
+        <h2>Run the trace <span class="gl">&middot; the trace is the result</span></h2>
         <div class="chips"><button class="btn" id="st-back">&#9664; step</button><button class="btn primary" id="st-next">step &#9654;</button><button class="btn" id="st-run">whole trace</button></div>
         <p class="hint" id="st-note"></p>
         <div id="trres"></div>
@@ -213,10 +215,10 @@ svg .day rect{cursor:pointer}
 <section data-pane="about" hidden>
   <div style="max-width:52em">
     <h2>What this is</h2>
-    <p>The companion to lecture M2a (provenance graphs). Tab 1 turns a log into a graph and a timeline. Tab 2 is the lecture's tracing procedure (King and Chen 2003): a backward trace keeps an event only if it happened no later than the time its sink joined the trace; a forward trace keeps an event only if it happened no earlier than the time its source joined. Change the view (event types, window, units) and compare. Tab 3 lets you try simple detection rules, as on the rarity slide, and see how they do on days you did not tune them on.</p>
+    <p>The companion to lecture M2a (provenance graphs). Tab 1 turns a log into a graph and a timeline. Tab 2 is the lecture's tracing procedure (King and Chen 2003). <b>Backtracking</b> goes backwards from a detection point and keeps an event if its sink is in the trace and its time is no later than the sink's threshold; <b>forward tracking</b> keeps an event if its source is in the trace and its time is no earlier than the time the source joined. The <b>trace</b> is the result. Change the view (event types, window, units) and compare. Tab 3 lets you try simple detection rules, as on the rarity slide, and see how they do on days you did not tune them on.</p>
     <h2>The data</h2>
     <p>Synthetic, invented for teaching; not a real incident or tool output. <b>The 14-event log</b> is the running example of the slides. <b>Days 1&ndash;31</b> are the slides' 30-day history and the incident day (day 31). <b>Days 32&ndash;60</b> add variants of the same attack (a different time, the other worker, another file name, split over two days, a noisy attacker, a daily low-and-slow export on days 52&ndash;56) and benign traps (staff exports on days 40 and 57, a user's monitoring script on day 44).</p>
-    <p><b>Ground truth</b>, as on the rarity slide: an event belongs to the attack if it touches an attacker socket (<span class="mono">sockA&hellip;</span>) or the file the attacker wrote. A transfer is caught in time if a true alert comes at or before the attacker receives the file.</p>
+    <p><b>Ground truth</b>, as on the rarity slides: an event belongs to the attack if it touches an attacker socket (<span class="mono">sockA&hellip;</span>), or if a web worker writes or reads the file the attacker had it write. The backup job's reads of that file are normal work (on the incident day: 7 flags, 2 by the attack, 5 by normal work). A transfer is caught in time if a true alert comes at or before the attacker receives the file.</p>
     <p><b>Rarity rules</b> count, for each day, the previous <i>N</i> days of the whole stream, whatever the split, as a deployed rule would. Days with fewer than <i>N</i> earlier days are not scored.</p>
     <h2>Checks</h2>
     <p>Every result the slides show is reproduced by <span class="mono">node test.js</span> against the course scripts (<span class="mono">m2a_portal_backtrack.py</span>, <span class="mono">m2a_day_log.py</span>) and against the numbers on the slides. Events with equal times are processed in the same order as the scripts process them.</p>

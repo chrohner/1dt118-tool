@@ -56,7 +56,7 @@ const rare = PL.runRule('rare', days, { k: 3, N: 30, naming: 'type' });
 const flagged31 = rare[30].flags.map(j => day(31).log[j]);
 eq('A rarity on the incident day: flagged events', PL.sortLog(flagged31.map(e => e.slice(0, 4))), X.rarity.incidentFlagged);
 eq('A rarity: first flag', Math.min(...flagged31.map(e => e[0])), X.rarity.first);
-eq('A rarity: true flags (labelled attack)', flagged31.filter(e => e[4]).length, X.rarity.true);
+eq('A rarity: flags by the attack (labelled) are the day slide\'s attack flags', PL.sortLog(flagged31.filter(e => e[4]).map(e => e.slice(0, 4))), X.rarity.attack);
 const toyDays = days.slice(0, 30).concat([{ day: 31, kind: 'attack', exfil: 14, log: toy }]);
 eq('A rarity on the 14-event log', PL.runRule('rare', toyDays, { k: 3, N: 30 })[30].flags.map(j => toy[j][0]), X.rarity.toyFlagged);
 eq('A recv from external sockets on the incident day', inc.filter(e => PL.etype(e).join() === 'php-fpm,recv,socket:external').length, X.rarity.recvExt);
@@ -91,8 +91,10 @@ eq('B rarity frame: days of 30 per edge type (rows a-j)', [
   'php-fpm|recv|socket:external', 'php-fpm|send|socket:external', 'php-fpm|recv|socket:db', 'php-fpm|read|file:php', 'php-fpm|write|file:csv',
   'php-fpm|read|file:csv', 'cron|fork|process', 'sh|read|file:csv', 'sh|send|socket:backup', 'sh|write|file:csv'].map(k => seen.get(k) || 0),
   [30, 30, 30, 30, 2, 0, 30, 2, 30, 0]);
-eq('B rarity frame: 7 flags, first 10:30, 4 true, 3 false', [flagged31.length, Math.floor(Math.min(...flagged31.map(e => e[0])) / 60) * 60, flagged31.filter(e => e[4]).length, flagged31.filter(e => !e[4]).length],
-  [7, hm(10, 30), 4, 3]);
+eq('B rarity day slide: 7 flags, first 10:30, 2 by the attack, 5 by normal work', [flagged31.length, Math.floor(Math.min(...flagged31.map(e => e[0])) / 60) * 60, flagged31.filter(e => e[4]).length, flagged31.filter(e => !e[4]).length],
+  [7, hm(10, 30), 2, 5]);
+eq('B rarity day slide: the attack flags at 14:06 and 14:40', flagged31.filter(e => e[4]).map(e => Math.floor(e[0] / 60) * 60).sort((a, b) => a - b), [hm(14, 6), hm(14, 40)]);
+eq('B rarity toy slide: attack t=7 and t=12, backup job t=9 and t=13', toy.filter(e => PL.etype(e)[0] === 'php-fpm' && [e[1], e[2]].some(x => x.endsWith('.csv'))).map(e => e[0]), [7, 12]);
 eq('B rarity frame: toy log flags t=7, 9, 12, 13', PL.runRule('rare', toyDays, { k: 3, N: 30 })[30].flags.map(j => toy[j][0]), [7, 9, 12, 13]);
 eq('B rarity frame: naming by address and port, all 21 requests new',
   PL.runRule('rare', days, { k: 3, N: 30, naming: 'address' })[30].flags.filter(j => PL.etype(day(31).log[j]).join() === 'php-fpm,recv,socket:external').length, 21);

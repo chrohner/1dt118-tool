@@ -597,6 +597,20 @@ window.PL_EXPECTED = {
   ],
   "first": 37802,
   "true": 4,
+  "attack": [
+   [
+    50760,
+    "w1",
+    "export.csv",
+    "write"
+   ],
+   [
+    52801,
+    "export.csv",
+    "w1",
+    "read"
+   ]
+  ],
   "toyFlagged": [
    7,
    9,
