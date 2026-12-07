@@ -288,8 +288,169 @@
     return { log, errors };
   }
 
+  /* ---------- v2: ATLAS logs (port of uu-1dt118/data_driven/m2a_study_tools/atlas_convert.py) ---------- */
+  // ATLAS preprocessed line, 20 comma-separated fields: 0 time (seconds of the year), 1 dns domain, 2 dns address,
+  // 3 pid, 4 parent pid, 5 process image, 6 source ip, 7 source port, 8 destination ip, 9 destination port,
+  // 17 file access, 18 file name, 19 tag (-LA audit, -LB browser, -LD dns; '+' if the line contains a malicious label)
+  const atlasNorm = p => p.split('/device/harddiskvolume1').join('c:').trim();
+  function atlasFields(line) { const f = line.replace(/\n$/, '').split(','); return f.length >= 20 ? f : null; }
+  const splitLines = text => text.split(/\r\n|\r|\n/).filter((x, i, a) => !(i === a.length - 1 && x === ''));
+
+  // Seconds to add to DNS times: the first audit connection to the domain's address minus its first DNS answer.
+  // Returns { offset, found, why }: found is false when the excerpt lacks the answer or the connection (offset 0).
+  function estimateDnsOffset(lines, domain) {
+    let answer = null;
+    for (const line of lines) { const f = atlasFields(line); if (f && f[19].startsWith('-LD') && f[1] === domain && f[2]) { answer = [parseInt(f[0], 10), f[2]]; break; } }
+    if (!answer) return { offset: 0, found: false, why: `no DNS answer for ${domain} in these lines` };
+    for (const line of lines) {
+      const f = atlasFields(line);
+      if (f && f[19].startsWith('-LA') && (f[6] === answer[1] || f[8] === answer[1]) && f[3] !== '' && f[3] !== '0')
+        return { offset: parseInt(f[0], 10) - answer[0], found: true, why: `DNS answer ${domain} → ${answer[1]}, first audit connection to it` };
+    }
+    return { offset: 0, found: false, why: `no audit connection to ${answer[1]} in these lines` };
+  }
+
+  // opt: localIp, offset, bothWays (a connection carries data both ways; else only from the side that sent it),
+  // dns (resolve edges between a domain and its address). Defaults are the converter's.
+  function convertAtlas(lines, opt) {
+    opt = Object.assign({ localIp: '192.168.223.128', offset: 0, bothWays: true, dns: true }, opt);
+    const events = [], image = new Map(), seenFork = new Set(), labelled = new Set();
+    const skipped = { short: 0, browser: 0, noProcess: 0 };
+    for (const line of lines) {
+      const f = atlasFields(line);
+      if (!f) { if (line.trim()) skipped.short++; continue; }
+      let t = parseInt(f[0], 10); const tag = f[19];
+      if (tag.startsWith('-LD')) t += opt.offset;
+      if (tag.startsWith('-LB')) skipped.browser++;
+      const ev = [];
+      if (f[1] && f[2] && opt.dns) ev.push([t, f[1], f[2], 'resolve'], [t, f[2], f[1], 'resolve']);
+      const pid = f[3];
+      if (pid && pid !== '0') {
+        if (f[5]) image.set(pid, atlasNorm(f[5]));
+        const proc = `${image.has(pid) ? image.get(pid) : 'unknown'}_${pid}`;
+        const ppid = f[4];
+        if (ppid && image.has(ppid) && !seenFork.has(ppid + '\u0001' + pid)) {
+          seenFork.add(ppid + '\u0001' + pid);
+          ev.push([t, `${image.get(ppid)}_${ppid}`, proc, 'fork']);
+        }
+        if (f[6] && f[8]) {
+          const remote = f[6] === opt.localIp ? f[8] : f[6];
+          if (opt.bothWays) ev.push([t, proc, remote, 'send'], [t, remote, proc, 'recv']);
+          else if (f[6] === opt.localIp) ev.push([t, proc, remote, 'send']);
+          else ev.push([t, remote, proc, 'recv']);
+        }
+        const acc = f[17], fname = atlasNorm(f[18]);
+        if (acc.startsWith('file_') && fname && !acc.includes('attribute')) {
+          if (acc.includes('readdata') || acc.includes('execute')) ev.push([t, fname, proc, 'read']);
+          if (acc.includes('write')) ev.push([t, proc, fname, 'write']);
+        }
+      } else if (!tag.startsWith('-LD') && !tag.startsWith('-LB')) skipped.noProcess++;
+      for (const e of ev) events.push(e);
+      if (tag.endsWith('+')) for (const e of ev) { labelled.add(e[1]); labelled.add(e[2]); }
+    }
+    return { events: sortLog(events), labelled: Array.from(labelled).sort(str), skipped };
+  }
+
+  // A dataset file (datasets/*.js) as a log: events [t, source, sink, op] in the exporter's (sorted) order.
+  function decodeDataset(ds) {
+    const out = new Array(ds.ev.length / 4);
+    for (let i = 0, j = 0; i < ds.ev.length; i += 4, j++) out[j] = [ds.base + ds.ev[i], ds.ents[ds.ev[i + 1]], ds.ents[ds.ev[i + 2]], ds.ops[ds.ev[i + 3]]];
+    return out;
+  }
+  // Entities whose name contains one of the labels: the strict ground truth of plan §13.5.
+  const strictTruth = (log, labels) => entities(log).filter(x => labels.some(l => x.includes(l)));
+
+  // Backtrack from the symptom's last event together with a forward track from its first (plan §13.5).
+  function traceBoth(log, s) {
+    const ts = log.filter(e => e[1] === s || e[2] === s).map(e => e[0]);
+    if (!ts.length) return { entities: [], events: [] };
+    const b = backtrack(log, s, ts.reduce((x, y) => Math.max(x, y))), f = forwardtrack(log, s, ts.reduce((x, y) => Math.min(x, y)));
+    const ents = new Set(b.entities.concat(f.entities)), evs = new Set(b.events.concat(f.events));
+    return { entities: Array.from(ents).sort(str), events: sortLog(Array.from(evs)), back: b, fwd: f };
+  }
+  function recall(found, truth) {
+    if (!truth.length) return null;
+    const f = new Set(found); return truth.filter(x => f.has(x)).length / truth.length;
+  }
+  // Keep each event, in the sorted order, with probability keep (the exporter's sampling, same random numbers).
+  function sample(log, keep, seed) { const rnd = mulberry32(seed >>> 0); return sortLog(log).filter(() => rnd() < keep); }
+  // King and Chen's filter as in plan §13.5: ignore reads of system libraries.
+  const filterSystemReads = log => log.filter(e => !(e[3] === 'read' && (e[1].endsWith('.dll') || e[1].includes('/windows/'))));
+
+  /* ---------- v2: graph-level detection on StreamSpot (MAGIC's evaluate_batch_level_using_knn) ---------- */
+  function shuffled(ids, seed) {
+    ids = ids.slice(); const rnd = mulberry32(seed >>> 0);
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    return ids;
+  }
+  function scaleFeatures(m, scale) {
+    if (scale === 'log') return m.map(r => r.map(v => Math.log1p(v)));
+    if (scale === 'share') return m.map(r => { let s = 0; for (const v of r) s += v; return r.map(v => v / s); });
+    return m.map(r => r.map(Number));
+  }
+  // ROC AUC as the Mann-Whitney statistic, ties counted half.
+  function rocAuc(score, y) {
+    const pos = [], neg = []; score.forEach((s, i) => (y[i] ? pos : neg).push(s));
+    let gt = 0; for (const p of pos) for (const n of neg) gt += (p > n) + 0.5 * (p === n);
+    return gt / (pos.length * neg.length);
+  }
+  // m: one row of counts per graph; attack(g) tells the ground truth. Training uses benign graphs only.
+  // Returns per repeat the AUC, and for the first repeat the scores (for the plots and the threshold choice).
+  function knnEval(m, opt) {
+    opt = Object.assign({ scale: 'share', train: 400, repeats: 20, seed: 1, k: null, attack: g => g >= 300 && g <= 399 }, opt);
+    const x = scaleFeatures(m, opt.scale), n = x.length, dim = x[0].length;
+    const benign = [], attack = []; for (let g = 0; g < n; g++) (opt.attack(g) ? attack : benign).push(g);
+    const k = opt.k || Math.max(2, Math.min(Math.floor(opt.train * 0.02), 10));
+    const aucs = []; let first = null;
+    for (let r = 0; r < opt.repeats; r++) {
+      const b = shuffled(benign, opt.seed + r), tr = b.slice(0, opt.train), te = b.slice(opt.train).concat(attack);
+      const mu = new Array(dim).fill(0), sd = new Array(dim).fill(0);
+      for (let j = 0; j < dim; j++) { let s = 0; for (const g of tr) s += x[g][j]; mu[j] = s / tr.length; }
+      for (let j = 0; j < dim; j++) { let s = 0; for (const g of tr) s += (x[g][j] - mu[j]) ** 2; sd[j] = Math.sqrt(s / tr.length) + 1e-6; }
+      const z = new Map(); for (const g of tr.concat(te)) z.set(g, x[g].map((v, j) => (v - mu[j]) / sd[j]));
+      const knn = g => {
+        const zg = z.get(g), d = tr.map(h => { const zh = z.get(h); let s = 0; for (let j = 0; j < dim; j++) s += (zg[j] - zh[j]) ** 2; return Math.sqrt(s); });
+        d.sort((a, c) => a - c); let s = 0; for (let i = 0; i < k; i++) s += d[i]; return s / k;
+      };
+      const trainScore = tr.map(knn); let s = 0; for (const v of trainScore) s += v;
+      const meanD = s / tr.length * k / (k - 1);
+      const score = te.map(g => knn(g) / meanD), y = te.map(g => opt.attack(g) ? 1 : 0);
+      aucs.push(rocAuc(score, y));
+      if (r === 0) first = { train: tr, test: te, score, y, trainScore: trainScore.map(v => v / meanD), k };
+    }
+    return { aucs, k, first };
+  }
+  // Precision, recall and F1 of "score > threshold"; and the threshold with the best F1 on the given scores.
+  function prf(score, y, thr) {
+    let tp = 0, fp = 0, fn = 0; score.forEach((s, i) => { if (s > thr) { if (y[i]) tp++; else fp++; } else if (y[i]) fn++; });
+    const p = tp + fp ? tp / (tp + fp) : 0, r = tp + fn ? tp / (tp + fn) : 0;
+    return { tp, fp, fn, precision: p, recall: r, f1: p + r ? 2 * p * r / (p + r) : 0, thr };
+  }
+  function bestF1(score, y) {
+    let best = null; for (const t of Array.from(new Set(score)).sort((a, b) => a - b)) { const m = prf(score, y, t - 1e-12); if (!best || m.f1 > best.f1) best = m; }
+    return best;
+  }
+
+  /* ---------- v2: helpers for the shipped data ---------- */
+  // 32-bit FNV-1a over the UTF-8 bytes (the exporter's fnv1a): a fingerprint of a converted log.
+  function fnv1a(text) {
+    let h = 0x811C9DC5; for (const b of new TextEncoder().encode(text)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+    return h >>> 0;
+  }
+  const eventsText = log => log.map(e => `${e[0]},${e[1]},${e[2]},${e[3]}\n`).join('');
+  // Text the exporter stored as gzip + base64 (the raw ATLAS excerpts). Needs DecompressionStream (browsers since
+  // 2023, node 18).
+  async function gunzip64(b64) {
+    const bin = atob(b64), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).text();
+  }
+
   const PL = { cmp, sortLog, backtrack, forwardtrack, untimedAncestors, untimedDescendants, untimedEvents, btSteps, fwSteps,
     backtrackHops, partition, drop, windowed, entities, kind, objType, etype, procOf, edgeKey, RULES, runRule,
-    mulberry32, split, evaluate, parseCSV };
+    mulberry32, split, evaluate, parseCSV,
+    atlasFields, atlasNorm, splitLines, estimateDnsOffset, convertAtlas, decodeDataset, strictTruth, traceBoth, recall, sample,
+    filterSystemReads, shuffled, scaleFeatures, rocAuc, knnEval, prf, bestF1, fnv1a, eventsText, gunzip64 };
   if (typeof module !== 'undefined' && module.exports) module.exports = PL; else root.PL = PL;
 })(typeof window !== 'undefined' ? window : globalThis);

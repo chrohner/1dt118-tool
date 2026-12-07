@@ -88,6 +88,21 @@ svg .life{stroke:#C8C8C8;stroke-width:4;stroke-linecap:round}
 svg .tick{fill:var(--muted);font-size:10px}
 svg .ev{cursor:pointer}
 svg .day rect{cursor:pointer}
+.prog{font-size:13px;color:var(--secondary);padding:10px 0}
+.err{color:var(--accent);font-size:13px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+textarea{font:12px/1.35 var(--mono);width:100%;border:1px solid var(--rule);background:#fff;padding:4px}
+svg .hn .shape{fill:#fff;stroke:#888;stroke-width:1.2}
+svg .hn.proc .shape{fill:#E6F1F8;stroke:var(--colS)}
+svg .hn.truth .shape{fill:#FBE9DC;stroke:var(--colA);stroke-width:2}
+svg .hn.dp .shape{stroke:var(--ink);stroke-width:2.4}
+svg .hn.sel .shape{stroke-dasharray:3 2;stroke:var(--ink)}
+svg .hn{cursor:pointer}
+svg .hedge{fill:none;stroke:#9DB8A9;stroke-width:1.1}
+svg .hedge.path{stroke:var(--colE);stroke-width:2}
+svg .dot{cursor:pointer}
+td.nw,.card td.num{white-space:nowrap}
+#a-graph text.lbl{stroke:#fff}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -95,13 +110,15 @@ svg .day rect{cursor:pointer}
 <header>
   <div class="kicker">1DT118 CYBERSECURITY ANALYSIS &middot; M2A COMPANION</div>
   <h1>Provenance Lab</h1>
-  <p class="lede">A provenance graph is a view of recorded system activity in which a path means possible influence. Build the graph from a log, trace back from a detection point and forward from an entry point, change the view, and try simple detection rules on training and test days. The logs are synthetic: the portal of the lecture.</p>
+  <p class="lede">A provenance graph is a view of recorded system activity in which a path means possible influence. Build the graph from a log, trace back from a detection point and forward from an entry point, change the view, and try simple detection rules on training and test days. Tabs 1&ndash;3 use the portal of the lecture, a synthetic log. Tabs 4 and 5 use recorded data from research datasets: four attacks of ATLAS, and the 600 graphs of StreamSpot that MAGIC is evaluated on.</p>
 </header>
 <nav id="tabs" role="tablist">
   <button role="tab" data-tab="log" aria-selected="true">1 &nbsp;The record</button>
   <button role="tab" data-tab="trace">2 &nbsp;Tracing back and forward</button>
   <button role="tab" data-tab="detect">3 &nbsp;Detection rules</button>
-  <button role="tab" data-tab="about">About</button>
+  <button role="tab" data-tab="atlas">4 &nbsp;A real attack: ATLAS</button>
+  <button role="tab" data-tab="graphs">5 &nbsp;Whole graphs: StreamSpot</button>
+  <button role="tab" data-tab="about">About and data</button>
 </nav>
 
 <!-- ===== tab 1: the record ===== -->
@@ -211,6 +228,99 @@ svg .day rect{cursor:pointer}
   </div>
 </section>
 
+<!-- ===== tab 4: ATLAS ===== -->
+<section data-pane="atlas" hidden>
+  <div class="grid">
+    <div>
+      <div class="panel"><h2>The trace <span class="gl" id="a-title"></span></h2><div id="a-summary"><p class="prog">Loading&hellip;</p></div></div>
+      <div class="panel"><h2>The attack's entities <span class="gl" id="a-truthgl"></span></h2><div class="scroll" id="a-truth" style="max-height:230px"></div></div>
+      <div class="panel"><h2>Around the detection point <span class="gl">&middot; trace entities by hops from it; backtrack to the left, forward track to the right; attack entities in orange</span></h2>
+        <div style="overflow-x:auto;border:1px solid var(--rule);background:#fff"><svg id="a-graph" style="width:auto"></svg></div><p class="hint" id="a-graphnote"></p><div id="a-node"></div></div>
+      <div class="panel"><h2>When <span class="gl">&middot; events per bin: the record (light), the view (grey), the trace (green); orange ticks: events of attack entities in the view</span></h2>
+        <div class="chips" id="a-zoom"><button class="chip" data-zoom="attack" aria-pressed="true">the attack &plusmn; 1 h</button><button class="chip" data-zoom="all">the whole record</button></div><svg id="a-time"></svg></div>
+      <div class="panel"><h2>Runs <span class="gl">&middot; add a run to compare views, or run the rows of the plan's table at once</span></h2>
+        <div class="chips"><button class="btn" id="a-add">add this run</button><button class="btn" id="a-rows">run the standard rows</button><button class="btn" id="a-clear">clear</button></div>
+        <div id="a-runs"></div></div>
+      <div class="panel"><h2>Events of the trace <span class="gl" id="a-evgl"></span></h2>
+        <div class="row" style="grid-template-columns:6em 1fr"><label for="a-filter">contains</label><input type="text" id="a-filter" style="width:100%" placeholder="e.g. payload, .dll, 192.168"></div>
+        <div class="scroll" id="a-events"></div></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Data</h2>
+        <div class="lab">converted with the course converter</div>
+        <div class="chips" id="a-src1"><button class="chip" data-src="S1">S1</button><button class="chip" data-src="S2">S2</button><button class="chip" data-src="S3">S3</button><button class="chip" data-src="S4">S4</button></div>
+        <div class="lab" style="margin-top:6px">raw lines, converted here</div>
+        <div class="chips" id="a-src2"><button class="chip" data-src="raw:window">S1, the attack window</button><button class="chip" data-src="raw:late">S1, from 2 min after it began</button><label class="chip" style="cursor:pointer">your file&hellip;<input type="file" id="a-file" accept=".txt,.log,.csv,*" hidden></label></div>
+        <p class="hint" id="a-note"></p>
+      </div>
+      <div class="card" id="a-convcard" hidden>
+        <h2>Converter <span class="gl">&middot; atlas_convert.py, ported</span></h2>
+        <div class="row"><label for="a-ip">this host's IP</label><input type="text" id="a-ip" style="grid-column:span 2;width:100%"></div>
+        <div class="row"><label for="a-dom">attacker domain</label><input type="text" id="a-dom" style="grid-column:span 2;width:100%"></div>
+        <div class="row"><label>DNS clock offset</label><span style="grid-column:span 2"><select id="a-offmode"><option value="auto">estimate</option><option value="manual">set (s)</option></select> <input type="number" id="a-off" style="width:7em"></span></div>
+        <div class="checks"><label><input type="checkbox" id="a-both">a connection carries data both ways</label><label><input type="checkbox" id="a-dns">DNS edges (domain &harr; address)</label></div>
+        <div class="row"><label for="a-labels" title="paste the attack's malicious_labels.txt">labels</label><input type="text" id="a-labels" style="grid-column:span 2;width:100%"></div>
+        <p class="hint">Labels: the words in the attack's <span class="mono">malicious_labels.txt</span>, separated by spaces. The defaults are S1's.</p>
+        <div class="chips"><button class="btn primary" id="a-convert">convert again</button></div>
+        <div id="a-report"></div>
+      </div>
+      <div class="card">
+        <h2>Detection point</h2>
+        <div class="row"><label for="a-dp">entity</label><input type="text" id="a-dp" list="a-dplist" style="grid-column:span 2;width:100%"><datalist id="a-dplist"></datalist></div>
+        <div class="row"><label>trace</label><div class="chips" style="grid-column:span 2;margin:0"><button class="chip" data-adir="back">back</button><button class="chip" data-adir="fwd">forward</button><button class="chip" data-adir="both">both</button></div></div>
+        <p class="hint" id="a-dpnote"></p>
+      </div>
+      <div class="card">
+        <h2>The view</h2>
+        <div class="lab">coverage: the event types recorded</div><div class="checks" id="a-ops"></div>
+        <div class="row"><label for="a-start">record starts</label><select id="a-start" style="grid-column:span 2"><option value="all">at the beginning</option><option value="-3600">1 h before the attack</option><option value="-600">10 min before the attack</option><option value="120">2 min after the attack began</option><option value="600">10 min after the attack began</option></select></div>
+        <div class="row"><label for="a-keep">keep events</label><input type="range" id="a-keep" min="10" max="100" step="5" value="100"><output id="a-keepo">100 %</output></div>
+        <div class="row"><label for="a-seed">sample seed</label><input type="number" id="a-seed" min="1" max="9999" value="1" style="width:6em"></div>
+        <label class="lab" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="a-sys">ignore reads of system libraries (.dll, /windows/)</label>
+      </div>
+      <div class="card">
+        <h2>Ground truth</h2>
+        <div class="chips"><button class="chip" data-truth="strict">strict: name contains a label</button><button class="chip" data-truth="loose">loose: on a labelled line</button></div>
+        <p class="hint" id="a-truthnote"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== tab 5: StreamSpot ===== -->
+<section data-pane="graphs" hidden>
+  <div class="grid">
+    <div>
+      <div class="panel"><h2>Scores <span class="gl" id="g-scoregl">&middot; one dot per graph; further right is more unusual</span></h2><div id="g-scorewrap"><p class="prog">Loading&hellip;</p></div><svg id="g-scores"></svg>
+        <div class="legend"><span><i style="border-color:#888;background:#ddd;border-radius:50%"></i>benign</span><span><i style="border-color:var(--colA);background:var(--colA);border-radius:50%"></i>attack</span><span><i style="border-color:var(--colS);height:2px;background:var(--colS)"></i>threshold from training</span><span><i style="border-color:var(--accent);height:2px;background:var(--accent)"></i>best F1 on the test graphs</span><span><i style="border-color:var(--ink);height:2px;background:var(--ink)"></i>yours</span></div></div>
+      <div class="panel"><h2>One graph as the detector sees it <span class="gl" id="g-graphgl"></span></h2>
+        <div class="row" style="grid-template-columns:6em 7em 1fr"><label for="g-g">graph</label><input type="number" id="g-g" min="0" max="599" value="300"><span class="hint" id="g-gname"></span></div>
+        <svg id="g-bars"></svg><div id="g-sample"></div></div>
+      <div class="panel"><h2>The six scenarios</h2><div id="g-scen"></div></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Detector <span class="gl">&middot; a histogram per graph and k nearest neighbours, with MAGIC's evaluation</span></h2>
+        <div class="row"><label>features</label><div class="chips" style="grid-column:span 2;margin:0"><button class="chip" data-gfeat="et">edge types</button><button class="chip" data-gfeat="tri">(source type, edge, sink type)</button></div></div>
+        <div class="row"><label>counts as</label><div class="chips" style="grid-column:span 2;margin:0"><button class="chip" data-gscale="raw">counts</button><button class="chip" data-gscale="log">log counts</button><button class="chip" data-gscale="share">shares</button></div></div>
+        <div class="row"><label for="g-train">benign graphs to train on</label><input type="range" id="g-train" min="50" max="450" step="50" value="400"><output id="g-traino">400</output></div>
+        <div class="row"><label for="g-k">neighbours k</label><input type="range" id="g-k" min="1" max="20" step="1" value="1"><output id="g-ko">auto</output></div>
+        <div class="row"><label for="g-rep">repeats</label><input type="range" id="g-rep" min="1" max="20" step="1" value="5"><output id="g-repo">5</output></div>
+        <div class="row"><label for="g-seed">seed</label><input type="number" id="g-seed" min="1" max="9999" value="1" style="width:6em"></div>
+        <div class="chips"><button class="btn primary" id="g-run">run</button></div>
+        <p class="hint" id="g-protocol"></p>
+      </div>
+      <div class="card"><h2>Result</h2><div id="g-result"><p class="hint">Not run yet.</p></div></div>
+      <div class="card"><h2>Choosing the threshold</h2>
+        <div class="row"><label for="g-tq">from training</label><select id="g-tq" style="grid-column:span 2"><option value="p99">99th percentile of their scores</option><option value="p95">95th percentile</option><option value="max">the highest score</option></select></div>
+        <div class="row"><label for="g-thr">your threshold</label><input type="range" id="g-thr" min="-1" max="2.5" step="0.01" value="0.5"><output id="g-thro"></output></div>
+        <div id="g-thrtable"></div></div>
+      <div class="card"><h2>Runs</h2><div id="g-runs"><p class="hint">Every run is listed here.</p></div></div>
+    </div>
+  </div>
+</section>
+
 <!-- ===== about ===== -->
 <section data-pane="about" hidden>
   <div style="max-width:52em">
@@ -220,14 +330,25 @@ svg .day rect{cursor:pointer}
     <p>Synthetic, invented for teaching; not a real incident or tool output. <b>The 14-event log</b> is the running example of the slides. <b>Days 1&ndash;31</b> are the slides' 30-day history and the incident day (day 31). <b>Days 32&ndash;60</b> add variants of the same attack (a different time, the other worker, another file name, split over two days, a noisy attacker, a daily low-and-slow export on days 52&ndash;56) and benign traps (staff exports on days 40 and 57, a user's monitoring script on day 44).</p>
     <p><b>Ground truth</b>, as on the rarity slides: an event belongs to the attack if it touches an attacker socket (<span class="mono">sockA&hellip;</span>), or if a web worker writes or reads the file the attacker had it write. The backup job's reads of that file are normal work (on the incident day: 7 flags, 2 by the attack, 5 by normal work). A transfer is caught in time if a true alert comes at or before the attacker receives the file.</p>
     <p><b>Rarity rules</b> count, for each day, the previous <i>N</i> days of the whole stream, whatever the split, as a deployed rule would. Days with fewer than <i>N</i> earlier days are not scored.</p>
+    <h2>Real data (tabs 4 and 5)</h2>
+    <p>Parts of two public research datasets ship with the page, in <span class="mono">datasets/</span>; a tab loads its files when it is first opened. They are recorded data, not teaching examples: the traces are large and the labels are the datasets' own.</p>
+    <table style="margin:6px 0 10px">
+      <tr><th>dataset</th><th>what ships here</th><th>size</th><th>licence</th></tr>
+      <tr><td><b>ATLAS</b> (Alsaheel et al., USENIX Security 2021), <span class="mono">github.com/purseclab/ATLAS</span></td><td>Attacks S1&ndash;S4 (the four single-host attacks), each preprocessed log converted to events by the course converter (<span class="mono">atlas_convert.py</span>), with ATLAS's labels. Two excerpts of S1's preprocessed log as raw lines, for the converter on tab 4. Not included: the raw audit logs, the six multi-host attacks, ATLAS's own graphs.</td><td class="num">5.8&nbsp;MB</td><td>Apache-2.0</td></tr>
+      <tr><td><b>StreamSpot</b> (Manzoor et al., KDD 2016), <span class="mono">github.com/sbustreamspot/sbustreamspot-data</span></td><td>For each of the 600 graphs, its edge and node counts, and two histograms: one of its 26 edge types and one of its 82 (source type, edge type, sink type) triples. The first 300 edges of graphs 0, 300 and 400. Not included: the other edges (89.8 million).</td><td class="num">0.3&nbsp;MB</td><td>Apache-2.0</td></tr>
+    </table>
+    <p><b>MAGIC</b> (Jia et al., USENIX Security 2024) is represented by its evaluation, not its model. Tab 5 runs MAGIC's evaluation on StreamSpot (train on benign graphs, score by the k nearest training graphs, AUC over repeated draws) with a histogram in place of MAGIC's learned representation. MAGIC's own result is the one the course measured by running its released model: AUC 0.9995 &plusmn; 0.0007.</p>
+    <p><b>Not included, and why.</b> MAGIC's preprocessed graphs and trained models: they are Python pickle files, which can run code when loaded, and the tool does not ship them. ATLASv2: its licence is not stated. Unicorn's Wget data: 0.7&nbsp;GB in a format (CamFlow) that needs its own parser. The DARPA Transparent Computing and OpTC data: 5&nbsp;GB to 1&nbsp;TB. All four are described on the course page, with the studies that use them.</p>
+    <p><b>Assumptions of the conversion</b> (from the converter's README; they belong in any claim made with tab 4): a process is its image name and process id; a connection carries data both ways; the DNS clock differs from the audit clock by one constant, estimated from the first DNS answer for the attacker's domain and the first audit connection to its address (S1: 250,093&nbsp;s; S2: &minus;144,435&nbsp;s, not checked by hand); ATLAS stamps times in seconds counted from day 1 of 2018, with 1 January as day 1, on the audit clock (S1's attack: 11-05 20:21). The strict ground truth is the set of entities whose name contains one of ATLAS's labels.</p>
     <h2>Checks</h2>
-    <p>Every result the slides show is reproduced by <span class="mono">node test.js</span> against the course scripts (<span class="mono">m2a_portal_backtrack.py</span>, <span class="mono">m2a_day_log.py</span>) and against the numbers on the slides. Events with equal times are processed in the same order as the scripts process them.</p>
-    <p class="hint">Files: index.html, ui.js, core.js, data.js, expected.js. Open index.html from disk; nothing is sent anywhere.</p>
+    <p>Every result the slides show is reproduced by <span class="mono">node test.js</span> against the course scripts (<span class="mono">m2a_portal_backtrack.py</span>, <span class="mono">m2a_day_log.py</span>) and against the numbers on the slides. Events with equal times are processed in the same order as the scripts process them. <span class="mono">node test-datasets.js</span> checks tabs 4 and 5 against the course's Python run on the downloaded data: the converter on the raw excerpts, the size, trace and recall of S1&ndash;S4, every row of the plan's table for S1, and the AUCs of the detector.</p>
+    <p class="hint">Files: index.html, ui.js, ui-real.js, core.js, data.js, expected.js, expected-datasets.js, datasets/. Open index.html from disk; nothing is sent anywhere, and a file you open on tab 4 stays in the browser. Third-party data: see THIRD_PARTY_NOTICES.md.</p>
   </div>
 </section>
 
 <script src="data.js"></script>
 <script src="core.js"></script>
+<script src="ui-real.js"></script>
 <script src="ui.js"></script>
 </body>
 </html>

@@ -451,10 +451,10 @@
     S.tab = t;
     document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
     document.querySelectorAll('[data-pane]').forEach(p => p.hidden = p.dataset.pane !== t);
-    history.replaceState(null, '', '#tab=' + t);
+    if (!location.hash.startsWith('#tab=' + t + '&')) history.replaceState(null, '', '#tab=' + t);   // keep a tab's own link (#tab=atlas&src=S2)
     render();
   }
-  function render() { if (S.tab === 'log') renderLog(); else if (S.tab === 'trace') renderTrace(); else if (S.tab === 'detect') renderDetect(); }
+  function render() { if (S.tab === 'log') renderLog(); else if (S.tab === 'trace') renderTrace(); else if (S.tab === 'detect') renderDetect(); else if (window.PLX && window.PLX[S.tab]) window.PLX[S.tab](); }
   document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
 
   $('logsel').addEventListener('change', e => { S.logId = e.target.value; S.sel = null; renderLog(); });
@@ -566,5 +566,5 @@
   const m = location.hash.match(/tab=(\w+)/), pr = location.hash.match(/preset=(toy|day):(\d+)/), lg = location.hash.match(/log=(toy|day:\d+)/);
   if (lg) { S.logId = lg[1]; const L = getLog(lg[1]); Object.assign(S.tr, { logId: lg[1], ent: L.dp[0], t: L.dp[1] }); }
   if (pr) { const P = pr[1] === 'toy' ? TOY_PRESETS : DAY_PRESETS; if (P[+pr[2]]) applyPreset(pr[1] === 'toy' ? 'toy' : 'day:31', P[+pr[2]][1]); }
-  setTab(m && ['log', 'trace', 'detect', 'about'].includes(m[1]) ? m[1] : 'log');
+  setTab(m && ['log', 'trace', 'detect', 'atlas', 'graphs', 'about'].includes(m[1]) ? m[1] : 'log');
 })();
