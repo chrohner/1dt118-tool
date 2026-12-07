@@ -108,14 +108,19 @@ const SYM = '192.168.223.3';
 
   /* ---------- D/E. StreamSpot ---------- */
   const ss = DS.streamspot, so = X.streamspot;
-  eq('D StreamSpot: 600 graphs, edge-type and triple counts', [ss.et.length, ss.edgeTypes.length, ss.triples.length], [600, so.edgeTypes, so.triples]);
+  eq('D StreamSpot: 600 graphs, edge-type counts; no triples shipped (hidden on purpose)', [ss.et.length, ss.edgeTypes.length, 'tri' in ss || 'triples' in ss], [600, so.edgeTypes, false]);
+  eq('D StreamSpot: the sample graphs, their edges and nodes', Object.fromEntries(Object.entries(ss.samples).map(([g, s]) => [g, [s.windows.start.at, PL.sampleGraph(s.windows.start.edges).nodes.length, s.windows.middle.at, PL.sampleGraph(s.windows.middle.edges).nodes.length]])), so.samples);
   eq('D StreamSpot: total edges and edges per scenario', [ss.edges.reduce((a, b) => a + b, 0), [0, 1, 2, 3, 4, 5].map(k => ss.edges.slice(100 * k, 100 * k + 100).reduce((a, b) => a + b, 0))], [so.totalEdges, so.edgesPerScenario]);
-  eq('D StreamSpot: each histogram sums to the graph\'s edges', ss.et.every((r, g) => r.reduce((a, b) => a + b, 0) === ss.edges[g]) && ss.tri.every((r, g) => r.reduce((a, b) => a + b, 0) === ss.edges[g]), true);
+  eq('D StreamSpot: each histogram sums to the graph\'s edges', ss.et.every((r, g) => r.reduce((a, b) => a + b, 0) === ss.edges[g]), true);
   for (const key of Object.keys(so.auc)) {
     const [feat, scale, train] = key.split('-');
     const res = PL.knnEval(ss[feat], { scale, train: +train, repeats: 2, seed: 1 });
     near(`D StreamSpot kNN ${key}: AUC per repeat as Python`, res.aucs, so.auc[key], 1e-9);
   }
+  const sg = PL.sampleGraph(ss.samples['300'].windows.start.edges), lay1 = PL.forceLayout(sg, 1, 300), lay2 = PL.forceLayout(sg, 1, 300);
+  eq('F the sample drawing: every node placed inside [0, 1], and the same layout for the same seed',
+    [sg.nodes.every(v => lay1[v.id] && lay1[v.id].every(c => c >= 0 && c <= 1)), show(lay1) === show(lay2)], [true, true]);
+  eq('F the sample graph keeps every edge: link counts add up to the edges', sg.links.reduce((a, l) => a + l.n, 0), ss.samples['300'].windows.start.edges.length);
   eq('E MAGIC\'s result as the course ran it: 0.9995 ± 0.0007', [ss.magic.auc, ss.magic.sd], [0.9995, 0.0007]);
 
   /* ---------- F. properties ---------- */

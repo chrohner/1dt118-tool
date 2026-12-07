@@ -376,6 +376,44 @@
   function sample(log, keep, seed) { const rnd = mulberry32(seed >>> 0); return sortLog(log).filter(() => rnd() < keep); }
   // King and Chen's filter as in plan §13.5: ignore reads of system libraries.
   const filterSystemReads = log => log.filter(e => !(e[3] === 'read' && (e[1].endsWith('.dll') || e[1].includes('/windows/'))));
+  // StreamSpot samples: edges [source id, source type, sink id, sink type, edge type] as nodes and links
+  // (one link per directed pair, with its edges counted by edge type)
+  function sampleGraph(edges) {
+    const nodes = new Map(), links = new Map();
+    const node = (id, ty) => { let n = nodes.get(id); if (!n) { n = { id, type: ty, deg: 0 }; nodes.set(id, n); } n.deg++; return n; };
+    for (const [s, st, d, dt, e] of edges) {
+      node(s, st); node(d, dt);
+      const k = s + '>' + d; let l = links.get(k); if (!l) { l = { s, d, n: 0, types: {} }; links.set(k, l); }
+      l.n++; l.types[e] = (l.types[e] || 0) + 1;
+    }
+    return { nodes: [...nodes.values()], links: [...links.values()] };
+  }
+  // a force layout with a seeded start, so that the same sample is always drawn the same way; returns {id: [x, y]} in [0, 1]
+  function forceLayout(g, seed, iters) {
+    const rnd = mulberry32(seed || 1), n = g.nodes.length, idx = new Map(g.nodes.map((v, i) => [v.id, i]));
+    const x = g.nodes.map(() => rnd()), y = g.nodes.map(() => rnd()), k = Math.sqrt(1 / Math.max(1, n)), its = iters || 300;
+    const E = g.links.filter(l => l.s !== l.d).map(l => [idx.get(l.s), idx.get(l.d)]);
+    for (let it = 0; it < its; it++) {
+      const dx = new Float64Array(n), dy = new Float64Array(n), temp = 0.1 * (1 - it / its) + 0.002;
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        let ux = x[i] - x[j], uy = y[i] - y[j], d2 = ux * ux + uy * uy;
+        if (d2 < 1e-9) { ux = 1e-3 * (i - j); uy = 1e-3; d2 = ux * ux + uy * uy; }
+        const f = k * k / d2; dx[i] += ux * f; dy[i] += uy * f; dx[j] -= ux * f; dy[j] -= uy * f;
+      }
+      for (const [a, b] of E) {
+        const ux = x[a] - x[b], uy = y[a] - y[b], d = Math.sqrt(ux * ux + uy * uy) || 1e-6, f = d / k;
+        dx[a] -= ux * f; dy[a] -= uy * f; dx[b] += ux * f; dy[b] += uy * f;
+      }
+      for (let i = 0; i < n; i++) {
+        dx[i] += (0.5 - x[i]) * 0.05; dy[i] += (0.5 - y[i]) * 0.05;   // gravity: keeps separate pieces in view
+        const d = Math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]) || 1, m = Math.min(d, temp);
+        x[i] += dx[i] / d * m; y[i] += dy[i] / d * m;
+      }
+    }
+    const [x0, x1, y0, y1] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)];
+    const out = {}; g.nodes.forEach((v, i) => { out[v.id] = [(x[i] - x0) / ((x1 - x0) || 1), (y[i] - y0) / ((y1 - y0) || 1)]; });
+    return out;
+  }
   // scope (ATLAS names): which entity types and which named entities the record covers. An event is kept only if
   // both its entities are in scope, as if the unmonitored part had never been recorded.
   const SCOPE_CLASSES = ['process', 'system file', 'other file', 'address', 'domain'];
@@ -462,6 +500,6 @@
     backtrackHops, partition, drop, windowed, entities, kind, objType, etype, procOf, edgeKey, RULES, runRule,
     mulberry32, split, evaluate, parseCSV,
     atlasFields, atlasNorm, splitLines, estimateDnsOffset, convertAtlas, decodeDataset, strictTruth, traceBoth, recall, sample,
-    filterSystemReads, SCOPE_CLASSES, entityClass, scopeFilter, shuffled, scaleFeatures, rocAuc, knnEval, prf, bestF1, fnv1a, eventsText, gunzip64 };
+    filterSystemReads, sampleGraph, forceLayout, SCOPE_CLASSES, entityClass, scopeFilter, shuffled, scaleFeatures, rocAuc, knnEval, prf, bestF1, fnv1a, eventsText, gunzip64 };
   if (typeof module !== 'undefined' && module.exports) module.exports = PL; else root.PL = PL;
 })(typeof window !== 'undefined' ? window : globalThis);

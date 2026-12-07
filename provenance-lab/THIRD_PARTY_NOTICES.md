@@ -17,7 +17,7 @@ The files in `datasets/` and `expected-datasets.js` are derived from two dataset
 - Source: <https://github.com/sbustreamspot/sbustreamspot-data>, `all.tar.gz`.
 - Paper: Manzoor, E. A., Momeni, S., Venkatakrishnan, V. N. and Akoglu, L. (2016). Fast memory-efficient anomaly detection in streaming heterogeneous graphs. *KDD*.
 - Licence: Apache License 2.0.
-- Changes made: `datasets/streamspot.js` holds, for each of the 600 graphs, the number of edges and nodes, and the counts of each edge type and of each (source type, edge type, sink type) triple. It also holds the first 300 edges of graphs 0, 300 and 400, unchanged. The file also maps the one-letter node and edge types to names.
+- Changes made: `datasets/streamspot.js` holds, for each of the 600 graphs, the number of edges and nodes, and the counts of each edge type. It also holds the first 300 edges of graphs 0, 1, 100, 101, 200, 201, 300, 301, 400, 401, 500 and 501, unchanged. The file also maps the one-letter node and edge types to names.
 
 ## MAGIC
 

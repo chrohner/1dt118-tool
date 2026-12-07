@@ -386,7 +386,7 @@
   const TQ = { max: 'the highest training score', p99: 'the 99th percentile of the training scores', p95: 'the 95th percentile of the training scores' };
   function trainThr(f) { const t = f.trainScore.slice().sort((a, b) => a - b), n = t.length; return G.tq === 'max' ? t[n - 1] : t[Math.min(n - 1, Math.floor((G.tq === 'p99' ? 0.99 : 0.95) * n))]; }
   const gcfg = () => JSON.stringify([G.feat, G.scale, G.train, G.k, G.repeats, G.seed]);
-  const FEATS = { et: 'edge types', tri: 'triples' }, SCALES = { raw: 'counts', log: 'log counts', share: 'shares' };
+  const FEATS = { et: 'edge types' }, SCALES = { raw: 'counts' };
   function renderGRuns() {
     $('g-runs').innerHTML = `<table><tr><th>#</th><th>features</th><th class="num">train</th><th class="num">k</th><th class="num">AUC</th><th class="num">F1 (train / best)</th></tr>${G.runs.map(r =>
       `<tr><td>${r.n}</td><td>${FEATS[r.feat]}, ${SCALES[r.scale]}</td><td class="num">${r.train}</td><td class="num">${r.k}</td><td class="num">${r.auc.toFixed(4)} ± ${r.sd.toFixed(4)}</td><td class="num">${r.fromTrain.toFixed(2)} <span class="hint">(${r.tq})</span> / ${r.best.toFixed(2)}</td></tr>`).join('')}</table>
@@ -413,7 +413,7 @@
     const best = PL.bestF1(f.score, f.y);
     tl(trainThr(f), '#0072B2', 'from training', 10); tl(best.thr, '#990000', 'best F1 on test', 22); tl(G.thr, '#1D1D1F', 'yours', 34);
     for (let p = Math.ceil(lo * 2) / 2; p <= hi; p += 0.5) out.push(`<text class="tick" x="${X(10 ** p)}" y="${yb}" text-anchor="middle">${+(10 ** p).toPrecision(2)}</text>`);
-    out.push(`<text class="tick" x="${left}" y="${yb + 14}">score (log scale): 1 is as unusual as a typical training graph${G.feat === 'tri' ? '. With triples, attack scores are huge: one triple (process, fstat, NA) occurs in 95 of the 100 attack graphs and in no benign graph, and its spread in training is almost 0' : ''}</text>`);
+    out.push(`<text class="tick" x="${left}" y="${yb + 14}">score (log scale): 1 is as unusual as a typical training graph</text>`);
     svg.setAttribute('viewBox', `0 0 ${W} ${yb + 20}`); svg.innerHTML = out.join('');
   }
   function renderThr() {
@@ -427,35 +427,76 @@
       <p class="hint">An alert is a score above the threshold. The first repeat's test graphs: ${f.y.filter(Boolean).length} attack, ${f.y.filter(v => !v).length} benign. A threshold tuned on the test labels makes the test result look better than a deployed detector would do.</p>`;
   }
   function drawBars() {
-    const ss = G.ss, g = Math.max(0, Math.min(599, G.g)), keys = G.feat === 'et' ? ss.edgeTypes : ss.triples, m = ss[G.feat];
+    const ss = G.ss, g = Math.max(0, Math.min(599, G.g)), keys = ss.edgeTypes, m = ss.et;
     $('g-gname').textContent = `${ss.scenarios[Math.floor(g / 100)]}${isAttack(g) ? ' (attack)' : ''}: ${fmtN(ss.edges[g])} edges, ${fmtN(ss.nodes[g])} nodes`;
-    $('g-graphgl').textContent = `· its ${G.feat === 'et' ? 'edge types' : '(source type, edge type, sink type) triples'} as shares of its edges, against the mean share in the benign graphs`;
-    const share = r => { const s = r.reduce((a, b) => a + b, 0); return r.map(v => v / s); };
-    const ben = []; for (let i = 0; i < 600; i++) if (!isAttack(i)) ben.push(share(m[i]));
-    const mb = keys.map((_, j) => mean(ben.map(r => r[j]))), mine = share(m[g]);
+    $('g-graphgl').textContent = '· how many edges of each edge type it has, against the mean of the benign graphs';
+    const ben = []; for (let i = 0; i < 600; i++) if (!isAttack(i)) ben.push(m[i]);
+    const mb = keys.map((_, j) => mean(ben.map(r => r[j]))), mine = m[g];
+    const top = keys.map((_, j) => j).sort((a, b) => mine[b] - mine[a]);
+    $('g-feat').innerHTML = `26 numbers per graph: how many edges of each edge type it has. Graph ${g}: ${top.slice(0, 4).map(j => `${esc(ss.types[keys[j]] || keys[j])} ${fmtN(mine[j])}`).join(', ')}, &hellip; Fixed in this tab.`;
     const idx = keys.map((_, j) => j).sort((a, b) => Math.max(mb[b], mine[b]) - Math.max(mb[a], mine[a])).slice(0, 18);
-    const name = key => G.feat === 'et' ? `${ss.types[key] || key}` : `${ss.types[key[0]] || key[0]} ${ss.types[key[1]] || key[1]} ${ss.types[key[2]] || key[2]}`;
-    const W = 900, left = 230, RH = 15, mx = Math.max(...idx.map(j => Math.max(mb[j], mine[j]))), X = v => left + v / mx * (W - left - 60), out = [];
+    const W = 900, left = 230, RH = 15, mx = Math.max(...idx.map(j => Math.max(mb[j], mine[j]))), X = v => left + v / mx * (W - left - 70), out = [];
     idx.forEach((j, r) => {
       const y = 6 + r * RH;
-      out.push(`<text x="${left - 6}" y="${y + 9}" text-anchor="end" class="mono" style="font-size:10px">${esc(name(keys[j]))}</text>
-        <rect x="${left}" y="${y}" width="${X(mb[j]) - left}" height="5" fill="#B5B5B0"><title>benign mean ${(100 * mb[j]).toFixed(2)} %</title></rect>
-        <rect x="${left}" y="${y + 6}" width="${Math.max(0.5, X(mine[j]) - left)}" height="5" fill="${isAttack(g) ? '#C45600' : '#0072B2'}"><title>graph ${g}: ${(100 * mine[j]).toFixed(2)} %</title></rect>
-        <text x="${X(Math.max(mb[j], mine[j])) + 4}" y="${y + 10}" class="tick">${(100 * mine[j]).toFixed(1)} %</text>`);
+      out.push(`<text x="${left - 6}" y="${y + 9}" text-anchor="end" class="mono" style="font-size:10px">${esc(ss.types[keys[j]] || keys[j])}</text>
+        <rect x="${left}" y="${y}" width="${X(mb[j]) - left}" height="5" fill="#B5B5B0"><title>benign mean ${fmtN(Math.round(mb[j]))} edges</title></rect>
+        <rect x="${left}" y="${y + 6}" width="${Math.max(0.5, X(mine[j]) - left)}" height="5" fill="${isAttack(g) ? '#C45600' : '#0072B2'}"><title>graph ${g}: ${fmtN(mine[j])} edges</title></rect>
+        <text x="${X(Math.max(mb[j], mine[j])) + 4}" y="${y + 10}" class="tick">${fmtN(mine[j])}</text>`);
     });
     $('g-bars').setAttribute('viewBox', `0 0 ${W} ${10 + idx.length * RH}`); $('g-bars').innerHTML = out.join('');
-    const smp = ss.samples[String(g)];
-    $('g-sample').innerHTML = `<p class="hint">Grey: mean share over the 500 benign graphs; ${isAttack(g) ? 'orange' : 'blue'}: graph ${g}. The 18 largest shown. ` +
-      (smp ? `The first edges of this graph, as StreamSpot records them (node id, node type, edge type):</p><div class="scroll" style="max-height:150px"><table><tr><th>source</th><th>edge</th><th>sink</th></tr>${smp.edges.slice(0, 40).map(([s, st, d, dt, e]) =>
-        `<tr><td class="mono">${esc(s)} <span class="hint">${esc(ss.types[st] || st)}</span></td><td class="mono">${esc(ss.types[e] || e)}</td><td class="mono">${esc(d)} <span class="hint">${esc(ss.types[dt] || dt)}</span></td></tr>`).join('')}</table></div>`
-        : `Graphs ${Object.keys(ss.samples).join(', ')} also show their first edges.</p>`);
+    $('g-barnote').textContent = `Grey: mean count over the 500 benign graphs; ${isAttack(g) ? 'orange' : 'blue'}: graph ${g}. The 18 largest shown. These counts, standardised, are all the detector knows about a graph.`;
+    drawSample();
+  }
+  // the start of a sample graph, drawn: what StreamSpot records, before any counting
+  const TYPE_STYLE = { a: ['ellipse', '#E6F0EC', '#00825E'], c: ['rect', '#fff', '#6E6E73'] };
+  function drawSample() {
+    const ss = G.ss, ids = Object.keys(ss.samples).map(Number), g = G.g, svg = $('g-draw'), win = G.win || 'middle', smp = ss.samples[String(g)] && ss.samples[String(g)].windows[win];
+    press('[data-gwin]', 'gwin', win);
+    $('g-picks').innerHTML = ids.map(i => `<button class="chip" data-gpick="${i}" aria-pressed="${i === g}">${i} <span class="hint">${esc(ss.scenarios[Math.floor(i / 100)])}</span></button>`).join('');
+    if (!smp) {
+      svg.innerHTML = ''; svg.setAttribute('viewBox', '0 0 10 1'); $('g-drawgl').textContent = ''; $('g-node').innerHTML = ''; $('g-sample').innerHTML = '';
+      $('g-drawnote').textContent = `Graph ${g} is not among the drawn samples: choose one of the twelve above (two per scenario).`; return;
+    }
+    const gr = PL.sampleGraph(smp.edges);
+    G.lay = G.lay || {}; const lk = g + win, lay = G.lay[lk] || (G.lay[lk] = PL.forceLayout(gr, 1, 300));
+    const W = 900, H = gr.nodes.length < 80 ? 340 : 520, P = 18, X = id => P + lay[id][0] * (W - 2 * P), Y = id => P + lay[id][1] * (H - 2 * P);
+    const sel = G.node && lay[G.node] ? G.node : null, near = new Set(sel ? gr.links.filter(l => l.s === sel || l.d === sel).flatMap(l => [l.s, l.d]) : []);
+    const tn = t => ss.types[t] || t, out = ['<defs><marker id="sa" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#9A9AA0"/></marker></defs>'];
+    for (const l of gr.links) {
+      const on = sel && (l.s === sel || l.d === sel), x1 = X(l.s), y1 = Y(l.s), x2 = X(l.d), y2 = Y(l.d), d = Math.hypot(x2 - x1, y2 - y1) || 1, sh = 7 / d;
+      out.push(`<line x1="${x1}" y1="${y1}" x2="${x2 - (x2 - x1) * sh}" y2="${y2 - (y2 - y1) * sh}" stroke="${on ? '#1D1D1F' : '#9A9AA0'}" stroke-width="${(on ? 1.4 : 0.7) + Math.log2(l.n) * 0.4}" opacity="${sel && !on ? 0.25 : 0.7}" marker-end="url(#sa)"><title>${esc(l.s)} → ${esc(l.d)}: ${Object.entries(l.types).map(([e, c]) => `${tn(e)} ×${c}`).join(', ')}</title></line>`);
+    }
+    for (const v of gr.nodes) {
+      const [shape, fill, stroke] = TYPE_STYLE[v.type] || ['rect', '#F2F2F0', '#B5B5B0'], r = 3 + Math.min(5, Math.log2(v.deg + 1)), x = X(v.id), y = Y(v.id);
+      const dim = sel && !near.has(v.id) ? ' opacity="0.35"' : '', sw = v.id === sel ? 2.2 : 1;
+      out.push(`<g data-gnode="${esc(v.id)}" style="cursor:pointer"${dim}><title>node ${esc(v.id)}, ${esc(tn(v.type))}: ${v.deg} edge ends in this sample</title>` +
+        (shape === 'ellipse' ? `<ellipse cx="${x}" cy="${y}" rx="${r + 2}" ry="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>` : `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" rx="1.5" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`) + '</g>');
+    }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = out.join('');
+    const cnt = {}; gr.nodes.forEach(v => { cnt[tn(v.type)] = (cnt[tn(v.type)] || 0) + 1; });
+    $('g-drawgl').textContent = `· graph ${g}, ${ss.scenarios[Math.floor(g / 100)]}: edges ${fmtN(smp.at + 1)}–${fmtN(smp.at + smp.edges.length)} of ${fmtN(ss.edges[g])}, ${win === 'middle' ? 'the middle of the run' : 'after the shared start-up'}`;
+    $('g-drawnote').innerHTML = `${gr.nodes.length} nodes (${Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([t, c]) => `${c} ${esc(t)}`).join(', ')}) and ${gr.links.length} links. Ellipse: process; white square: file; grey: other types. Hover for the edge types; click a node to pick out its edges.<br>` +
+      `This is all StreamSpot records: a node id and a node type, and an edge type. <b>No names</b> (which program, which file?), <b>no times</b>, and <b>no edge is marked as the attack</b>: the label belongs to the whole graph (${isAttack(g) ? 'attack' : 'benign'}). ` +
+      `So a high score says that the whole graph is unusual; it does not say which part is the attack, and no backtrack can start from it, as it can on the ATLAS tab.<br>` + (win === 'start'
+        ? `Every run starts the same way: the first ${fmtN(smp.at)} edges of this graph are, edge type for edge type, the same as in a run of another scenario (the browser starting). This window starts where the graph first differs from all of them, and it still looks much like the other scenarios here. Compare the middle of the run.`
+        : `300 edges from the middle of the run, in the order StreamSpot lists them: ${(100 * smp.edges.length / ss.edges[g]).toFixed(1)} % of the graph. Compare two graphs of the same scenario, and graphs of different scenarios.`) +
+        (isAttack(g) ? ' Nothing says whether the exploit is in this window.' : '');
+    if (sel) {
+      const v = gr.nodes.find(n => n.id === sel), ins = gr.links.filter(l => l.d === sel), outs = gr.links.filter(l => l.s === sel), list = ls => ls.map(l => Object.entries(l.types).map(([e, c]) => `${tn(e)} ×${c}`).join(', ')).join('; ');
+      $('g-node').innerHTML = `<p class="hint"><b class="mono">${esc(sel)}</b> (${esc(tn(v.type))}): ${outs.length} out-links${outs.length ? ` (${esc(list(outs))})` : ''}; ${ins.length} in-links${ins.length ? ` (${esc(list(ins))})` : ''}.</p>`;
+    } else $('g-node').innerHTML = '';
+    $('g-sample').innerHTML = `<details><summary class="hint">The same edges as StreamSpot lists them (source, edge type, sink)</summary><div class="scroll" style="max-height:180px"><table><tr><th>source</th><th>edge</th><th>sink</th></tr>${smp.edges.map(([a, at, b, bt, e]) =>
+      `<tr><td class="mono">${esc(a)} <span class="hint">${esc(tn(at))}</span></td><td class="mono">${esc(tn(e))}</td><td class="mono">${esc(b)} <span class="hint">${esc(tn(bt))}</span></td></tr>`).join('')}</table></div></details>`;
   }
   // events
   [['g-train', 'train'], ['g-k', 'k'], ['g-rep', 'repeats']].forEach(([id, key]) => $(id).addEventListener('input', e => { G[key] = +e.target.value; renderGraphs(); }));   // k is 10-40 on purpose (see README)
   $('g-seed').addEventListener('change', e => { G.seed = Math.max(1, +e.target.value || 1); renderGraphs(); });
   $('g-run').addEventListener('click', () => { $('g-result').innerHTML = '<p class="prog">Running&hellip;</p>'; setTimeout(run, 20); });
-  $('g-g').addEventListener('change', e => { G.g = Math.max(0, Math.min(599, +e.target.value || 0)); e.target.value = G.g; renderGraphs(); });
-  $('g-scores').addEventListener('click', e => { const c = e.target.closest('[data-g]'); if (!c) return; G.g = +c.dataset.g; $('g-g').value = G.g; renderGraphs(); });
+  $('g-g').addEventListener('change', e => { G.g = Math.max(0, Math.min(599, +e.target.value || 0)); e.target.value = G.g; G.node = null; renderGraphs(); });
+  $('g-picks').addEventListener('click', e => { const b = e.target.closest('[data-gpick]'); if (!b) return; G.g = +b.dataset.gpick; $('g-g').value = G.g; G.node = null; renderGraphs(); });
+  $('g-wins').addEventListener('click', e => { const b = e.target.closest('[data-gwin]'); if (!b) return; G.win = b.dataset.gwin; G.node = null; drawSample(); });
+  $('g-draw').addEventListener('click', e => { const n = e.target.closest('[data-gnode]'); G.node = n && n.dataset.gnode !== G.node ? n.dataset.gnode : null; drawSample(); });
+  $('g-scores').addEventListener('click', e => { const c = e.target.closest('[data-g]'); if (!c) return; G.g = +c.dataset.g; $('g-g').value = G.g; G.node = null; renderGraphs(); });
   $('g-tq').addEventListener('change', e => { G.tq = e.target.value; if (!G.res) return; G.thr = null; drawScores(); renderThr(); });
   $('g-thr').addEventListener('input', e => { if (!G.res) return; G.thr = 10 ** +e.target.value; drawScores(); renderThr(); });
 
