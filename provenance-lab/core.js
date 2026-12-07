@@ -73,7 +73,7 @@
       let status, reason;
       if (thr.has(d) && t <= thr.get(d)) {
         kept.push(t);
-        reason = thr.has(s) ? `keep: ${s} already in` : `keep: ${s} joins (${t})`;
+        reason = thr.has(s) ? `follow: ${s} already in (${thr.get(s)})` : `follow: ${s} joins (${t})`;
         if (!thr.has(s)) thr.set(s, t);
         status = 'now';
       } else if (!thr.has(d)) { status = 'skip'; reason = `skip: sink ${d} not in the trace`; }
@@ -91,7 +91,7 @@
       let status, reason;
       if (thr.has(s) && t >= thr.get(s)) {
         kept.push(t);
-        reason = thr.has(d) ? `keep: ${d} already in` : `keep: ${d} joins (${t})`;
+        reason = thr.has(d) ? `follow: ${d} already in (${thr.get(d)})` : `follow: ${d} joins (${t})`;
         if (!thr.has(d)) thr.set(d, t);
         status = 'now';
       } else if (!thr.has(s)) { status = 'skip'; reason = `skip: source ${s} not in the trace`; }

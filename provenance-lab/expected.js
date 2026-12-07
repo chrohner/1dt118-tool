@@ -167,7 +167,7 @@ window.PL_EXPECTED = {
     "s": "w1",
     "d": "sockA2",
     "status": "now",
-    "reason": "keep: w1 joins (14)",
+    "reason": "follow: w1 joins (14)",
     "thr": {
      "sockA2": 14,
      "w1": 14
@@ -195,7 +195,7 @@ window.PL_EXPECTED = {
     "s": "export.csv",
     "d": "w1",
     "status": "now",
-    "reason": "keep: export.csv joins (12)",
+    "reason": "follow: export.csv joins (12)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -211,7 +211,7 @@ window.PL_EXPECTED = {
     "s": "sockA2",
     "d": "w1",
     "status": "now",
-    "reason": "keep: sockA2 already in",
+    "reason": "follow: sockA2 already in (14)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -279,7 +279,7 @@ window.PL_EXPECTED = {
     "s": "w1",
     "d": "export.csv",
     "status": "now",
-    "reason": "keep: w1 already in",
+    "reason": "follow: w1 already in (14)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -297,7 +297,7 @@ window.PL_EXPECTED = {
     "s": "sockDB",
     "d": "w1",
     "status": "now",
-    "reason": "keep: sockDB joins (6)",
+    "reason": "follow: sockDB joins (6)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -317,7 +317,7 @@ window.PL_EXPECTED = {
     "s": "sockA1",
     "d": "w1",
     "status": "now",
-    "reason": "keep: sockA1 joins (5)",
+    "reason": "follow: sockA1 joins (5)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -361,7 +361,7 @@ window.PL_EXPECTED = {
     "s": "sockDB",
     "d": "w1",
     "status": "now",
-    "reason": "keep: sockDB already in",
+    "reason": "follow: sockDB already in (6)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -384,7 +384,7 @@ window.PL_EXPECTED = {
     "s": "sockX",
     "d": "w1",
     "status": "now",
-    "reason": "keep: sockX joins (2)",
+    "reason": "follow: sockX joins (2)",
     "thr": {
      "sockA2": 14,
      "w1": 14,
@@ -409,7 +409,7 @@ window.PL_EXPECTED = {
     "s": "app.php",
     "d": "w1",
     "status": "now",
-    "reason": "keep: app.php joins (1)",
+    "reason": "follow: app.php joins (1)",
     "thr": {
      "sockA2": 14,
      "w1": 14,

@@ -305,7 +305,7 @@
     $('tr-title').textContent = `· ${L.name}: ${how} from ${T.ent} at ${L.fmt(T.t)}`;
     // steps
     $('st-back').disabled = $('st-next').disabled = T.untimed || !r.inView;
-    $('stepgl').textContent = T.untimed ? '' : `· ${T.dir === 'back' ? 'the log read backwards, from the latest event; keep an event if its sink is in the trace and t ≤ the sink\'s threshold' : 'the log read forwards, from the earliest event; keep an event if its source is in the trace and t ≥ the time it joined'}; ${T.k === null ? 'all steps' : `step ${r.k} of ${r.steps.length}`}`;
+    $('stepgl').textContent = T.untimed ? '' : `· ${T.dir === 'back' ? 'the log read backwards, from the latest event; follow an event if its sink is in the trace and t ≤ the sink\'s threshold, then its source joins' : 'the log read forwards, from the earliest event; follow an event if its source is in the trace and t ≥ the time the source joined, then its sink joins'}; ${T.k === null ? 'all steps' : `step ${r.k} of ${r.steps.length}`}`;
     $('steppanel').hidden = T.untimed || !r.inView;
     const shown = T.k === null ? r.steps : r.steps.slice(0, r.k);
     $('steptable').innerHTML = '<table><tr><th class="num">#</th><th class="num">t</th><th>event <span class="gl">(source → sink)</span></th><th>log line</th><th>decision</th></tr>' +
@@ -318,7 +318,7 @@
       html += `<p><span class="big">${r.ents.size}</span> ${r.ents.size === 1 ? 'entity' : 'entities'}, <span class="big">${r.kept.size}</span> ${r.kept.size === 1 ? 'event' : 'events'}${T.k !== null && r.k < r.steps.length ? ' so far' : ''}</p>`;
       if (T.untimed) html += `<p class="hint">Plain reachability follows every arrow regardless of time, so an event that happened after its effect can look like a cause.</p>`;
       else html += `<table><tr><th>entity</th><th class="num">${T.dir === 'back' ? 'threshold' : 'joined at'}</th></tr>${rows.map(([x, t]) => `<tr><td class="mono">${esc(dn(x))}</td><td class="num mono">${esc(L.fmt(t))}</td></tr>`).join('')}</table>
-        <p class="hint">${T.dir === 'back' ? 'Threshold of an entity in the trace: the latest time at which an event can occur and still matter for it (King and Chen\'s time threshold).' : 'Forward tracking keeps an event if its source is in the trace and the event is no earlier than the time the source joined.'}</p>`;
+        <p class="hint">${T.dir === 'back' ? 'Threshold of an entity (King and Chen\'s time threshold): the time of the event through which it joined the trace; a later event into it cannot matter.' : 'Forward tracking follows an event if its source is in the trace and the event is no earlier than the time the source joined; then its sink joins, at the event\'s time.'}</p>`;
       // entry point: where the attack entered the host; in a backtrack, the connections from outside are the candidates
       const ext = [...r.ents].filter(x => x !== T.ent && PL.objType(x) === 'socket:external').sort();
       if (T.dir === 'back' && !T.untimed && ext.length) html += `<p class="shelf"><b>Candidate entry points</b> (connections from outside in the trace): ${ext.map(x => `<span class="mono">${esc(x)}</span>`).join(', ')}. The <b>entry point</b> is where the attack entered the host; the trace narrows it down but does not say which one it is.</p>`;

@@ -7,7 +7,7 @@ An offline page for lecture M2a (provenance graphs). Open `index.html` in a brow
 1. **The record.** A log as a provenance graph and as a timeline (one lane per entity). Selecting an event or an entity highlights it in the graph, the timeline and the event table. Built-in logs: the 14-event log of the slides, the sshd example previewed in lecture 06 (written as a log of 5 events, times 1–5 added), and the 60 synthetic days of the portal. You can also open your own CSV (`t,source,sink,op`, optional 5th column `label`). The arrow must point the way information flows: a read is file → process, a write is process → file.
 2. **Tracing back and forward.** Backtracking and forward tracking, the lecture's procedure (King and Chen 2003) with time thresholds.
    - **Detection point:** choose an entity and a time, and backward or forward.
-   - **Step mode:** reads the log one event per click and shows the reason for each keep or skip, plus the threshold of every entity in the trace.
+   - **Step mode:** reads the log one event per click and shows the reason for each event followed or skipped, plus the threshold of every entity in the trace.
    - **Ignore time:** a toggle that shows plain reachability, the error of the reachability slide.
    - **The view:** the window; the scope (this host); the granularity: coverage (event types recorded) and units of `w1` (u1–u3, one per request, or split at t=6).
    - **Entry point:** a backtrack lists the connections from outside in the trace as candidate entry points.
