@@ -376,6 +376,17 @@
   function sample(log, keep, seed) { const rnd = mulberry32(seed >>> 0); return sortLog(log).filter(() => rnd() < keep); }
   // King and Chen's filter as in plan §13.5: ignore reads of system libraries.
   const filterSystemReads = log => log.filter(e => !(e[3] === 'read' && (e[1].endsWith('.dll') || e[1].includes('/windows/'))));
+  // scope (ATLAS names): which entity types and which named entities the record covers. An event is kept only if
+  // both its entities are in scope, as if the unmonitored part had never been recorded.
+  const SCOPE_CLASSES = ['process', 'system file', 'other file', 'address', 'domain'];
+  const entityClass = x => /^\d+\.\d+\.\d+\.\d+$/.test(x) ? 'address' : /_\d+$/.test(x) ? 'process' : !x.includes('/') ? 'domain'
+    : /^c:\/(windows|program files|programdata)\//.test(x) ? 'system file' : 'other file';
+  function scopeFilter(log, hideClasses, hideNames) {
+    const hc = new Set(hideClasses || []), hn = (hideNames || []).filter(Boolean);
+    if (!hc.size && !hn.length) return log;
+    const memo = new Map(), out = x => { let r = memo.get(x); if (r === undefined) { r = hc.has(entityClass(x)) || hn.some(n => x.includes(n)); memo.set(x, r); } return r; };
+    return log.filter(e => !out(e[1]) && !out(e[2]));
+  }
 
   /* ---------- v2: graph-level detection on StreamSpot (MAGIC's evaluate_batch_level_using_knn) ---------- */
   function shuffled(ids, seed) {
@@ -451,6 +462,6 @@
     backtrackHops, partition, drop, windowed, entities, kind, objType, etype, procOf, edgeKey, RULES, runRule,
     mulberry32, split, evaluate, parseCSV,
     atlasFields, atlasNorm, splitLines, estimateDnsOffset, convertAtlas, decodeDataset, strictTruth, traceBoth, recall, sample,
-    filterSystemReads, shuffled, scaleFeatures, rocAuc, knnEval, prf, bestF1, fnv1a, eventsText, gunzip64 };
+    filterSystemReads, SCOPE_CLASSES, entityClass, scopeFilter, shuffled, scaleFeatures, rocAuc, knnEval, prf, bestF1, fnv1a, eventsText, gunzip64 };
   if (typeof module !== 'undefined' && module.exports) module.exports = PL; else root.PL = PL;
 })(typeof window !== 'undefined' ? window : globalThis);

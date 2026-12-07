@@ -23,7 +23,12 @@
     if (id === 'toy') {
       const log = D.toy.log.map((e, i) => withI(e, i));
       return { id, name: 'The 14-event log of the slides', note: 'The running example: 10 entities, 14 events, t = 1 to 14. The alert is w1 send sockA2 at t=14.',
-        log, toy: true, fmt: t => String(t), parse: s => (s === '' || isNaN(+s)) ? null : +s, layout: D.toy.layout, scale: 64, lanes: D.toy.lanes, dp: ['sockA2', 14] };
+        log, toy: true, small: true, tmax: 14, fmt: t => String(t), parse: s => (s === '' || isNaN(+s)) ? null : +s, layout: D.toy.layout, scale: 64, lanes: D.toy.lanes, dp: ['sockA2', 14] };
+    }
+    if (id === 'sshd') {
+      const log = D.sshd.log.map((e, i) => withI(e, i));
+      return { id, name: 'The sshd example of lecture 06', note: 'The provenance graph previewed in lecture 06, written as a log: 6 entities, 5 events, t = 1 to 5 (the times are added for M2a). IPC and the pipe are written as send. Lecture 06 says that backtracking from the socket finds the file and the processes it depends on.',
+        log, small: true, tmax: 5, procs: new Set(D.sshd.procs), fmt: t => String(t), parse: s => (s === '' || isNaN(+s)) ? null : +s, layout: D.sshd.layout, scale: 130, lanes: D.sshd.lanes, dp: D.sshd.detection.slice() };
     }
     if (id === 'custom' && S.custom) {
       const log = S.custom.log.map((e, i) => withI(e, i));
@@ -84,7 +89,7 @@
 
   // opts: ents, events (to draw), cls(e) edge class, ncls(x) node class, labels (edge labels), onclick ids
   function drawGraph(svg, L, opts) {
-    const ents = opts.ents, pos = nodePos(L, ents), big = !!(L.toy || (L.custom && ents.length <= 40));
+    const ents = opts.ents, pos = nodePos(L, ents), big = !!(L.small || (L.custom && ents.length <= 40));
     const size = {};
     for (const x of ents) size[x] = big ? [Math.max(44, 7 * x.length + 16) / 2, 12] : [isProcName(x) ? 6 : 5, isProcName(x) ? 6 : 5];
     let maxX = 0, maxY = 0;
@@ -120,7 +125,7 @@
     }
     edgeSvg.sort((a, b) => a.r - b.r).forEach(x => out.push(x.s));
     for (const x of ents) {
-      const [px, py] = pos[x], [hw, hh] = size[x], proc = L.custom ? L.procs.has(x) : isProcName(x);
+      const [px, py] = pos[x], [hw, hh] = size[x], proc = L.procs ? L.procs.has(x) : isProcName(x);
       const dp = opts.ncls(x).includes('dp'), g2 = big ? 3.5 : 2.5;
       const outline = (cls, d) => proc ? `<ellipse class="${cls}" cx="${px}" cy="${py}" rx="${hw + d}" ry="${hh + d}"/>` : `<rect class="${cls}" x="${px - hw - d}" y="${py - hh - d}" width="${2 * (hw + d)}" height="${2 * (hh + d)}" rx="${3 + d}"/>`;
       const shape = (dp ? outline('dpouter', g2) : '') + outline('shape', 0);
@@ -139,11 +144,11 @@
 
   /* ---------- drawing: timeline ---------- */
   function drawTimeline(svg, L, opts) {
-    const lanes = opts.lanes, lh = L.toy ? 20 : (lanes.length > 30 ? 11 : 14), left = L.toy ? 80 : 70, W = 900;
+    const lanes = opts.lanes, lh = L.small ? 20 : (lanes.length > 30 ? 11 : 14), left = L.small ? 80 : 70, W = 900;
     const times = opts.events.map(e => e[0]);
     let t0 = opts.range ? opts.range[0] : Math.min(...times), t1 = opts.range ? opts.range[1] : Math.max(...times);
     if (!isFinite(t0)) { t0 = 0; t1 = 1; }
-    if (L.toy) { t0 = 0.5; t1 = 14.5; }
+    if (L.small) { t0 = 0.5; t1 = L.tmax + 0.5; }
     if (t1 === t0) t1 = t0 + 1;
     const X = t => left + 10 + (t - t0) / (t1 - t0) * (W - left - 30), Y = i => 14 + i * lh;
     const idx = new Map(lanes.map((x, i) => [x, i]));
@@ -156,7 +161,7 @@
       out.push(`<text class="mono ${opts.ncls(x) === 'out' ? 'tick' : ''}" x="${left - 6}" y="${Y(i) + 3.5}" text-anchor="end" data-ent="${esc(x)}" style="cursor:pointer;font-size:${lh < 14 ? 9 : 10.5}px${opts.ncls(x).includes('hit') ? ';font-weight:700;fill:#00825E' : ''}${opts.ncls(x).includes('dp') ? ';fill:#C45600;font-weight:700' : ''}">${esc(dn(x))}</text>`);
     });
     const yb = Y(lanes.length - 1) + 16;
-    if (L.toy) for (let t = 1; t <= 14; t++) out.push(`<text class="tick" x="${X(t)}" y="${yb}" text-anchor="middle">${t}</text>`);
+    if (L.small) for (let t = 1; t <= L.tmax; t++) out.push(`<text class="tick" x="${X(t)}" y="${yb}" text-anchor="middle">${t}</text>`);
     else { const step = (t1 - t0) > 6 * 3600 ? 3600 * 2 : (t1 - t0) > 3600 ? 1800 : 300;
       for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) out.push(`<text class="tick" x="${X(t)}" y="${yb}" text-anchor="middle">${hmOnly(t)}</text>`); }
     const rank = { selev: 7, now: 6, alert: 5, skip: 4, kept: 3, def: 2, removed: 1, dim: 0, miss: 4 };
@@ -173,7 +178,7 @@
 
   /* ---------- tab 1: the record ---------- */
   function logOptions(sel, cur, withCustom) {
-    const o = [`<option value="toy">The 14-event log of the slides</option>`, '<optgroup label="The portal, one day each">'];
+    const o = [`<option value="toy">The 14-event log of the slides</option>`, `<option value="sshd">The sshd example of lecture 06</option>`, '<optgroup label="The portal, one day each">'];
     for (const d of D.days) if (d.day <= 31) o.push(`<option value="day:${d.day}">Day ${d.day}${d.day === 31 ? ' — the incident' : ''}</option>`);
     o.push('</optgroup><optgroup label="Later days (detection tab)">');
     for (const d of D.days) if (d.day > 31) o.push(`<option value="day:${d.day}">Day ${d.day}${d.note ? ' — ' + esc(d.note) : ''}</option>`);
@@ -209,6 +214,13 @@
     ['No write events: the impact', { dir: 'fwd', ent: 'sockA1', t: 5, drop: 'write' }],
     ['Window from t=8', { dir: 'back', ent: 'sockA2', t: 14, win: [8, 14] }],
   ];
+  const SSHD_PRESETS = [
+    ['sshd: backtrack from socket:443 at t=5', { dir: 'back', ent: 'socket:443', t: 5 }],
+    ['sshd: step through it', { dir: 'back', ent: 'socket:443', t: 5, k: 0 }],
+    ['sshd: backtrack from debug.txt at t=3', { dir: 'back', ent: 'debug.txt', t: 3 }],
+    ['sshd: forward track from auth.log at t=1', { dir: 'fwd', ent: 'auth.log', t: 1 }],
+    ['sshd: window from t=2', { dir: 'back', ent: 'socket:443', t: 5, win: [2, 5] }],
+  ];
   const h = (a, b) => 3600 * a + 60 * b;
   const DAY_PRESETS = [
     ['Day 31, window A (08:00–14:00)', { dir: 'back', ent: 'sockA2', t: h(14, 41), win: [h(8, 0), h(14, 0)] }],
@@ -231,7 +243,7 @@
       view = PL.partition(view, units).map((c, j) => { c.i = view[j].i; return c; });
     }
     view = view.filter(e => T.ops.has(e[3]) || !OPS.includes(e[3]));
-    if (T.win) view = view.filter(e => e[0] >= T.win[0] && (L.toy || L.custom ? e[0] <= T.win[1] : e[0] < T.win[1]));
+    if (T.win) view = view.filter(e => e[0] >= T.win[0] && (L.small || L.custom ? e[0] <= T.win[1] : e[0] < T.win[1]));
     return { L, view };
   }
   function computeTrace() {
@@ -263,7 +275,8 @@
     document.querySelectorAll('[data-dir]').forEach(b => b.setAttribute('aria-pressed', b.dataset.dir === T.dir));
     // presets
     $('presets').innerHTML = TOY_PRESETS.map((p, i) => `<button class="chip" data-preset="toy:${i}">${esc(p[0])}</button>`).join('') +
-      DAY_PRESETS.map((p, i) => `<button class="chip" data-preset="day:${i}">${esc(p[0])}</button>`).join('');
+      DAY_PRESETS.map((p, i) => `<button class="chip" data-preset="day:${i}">${esc(p[0])}</button>`).join('') +
+      SSHD_PRESETS.map((p, i) => `<button class="chip" data-preset="sshd:${i}">${esc(p[0])}</button>`).join('');
     // detection point controls
     const allEnts = PL.entities(L.log);
     $('trent').innerHTML = allEnts.map(x => `<option>${esc(x)}</option>`).join(''); $('trent').value = T.ent;
@@ -273,7 +286,7 @@
     const present = OPS.filter(op => L.log.some(e => e[3] === op));
     $('opchecks').innerHTML = present.map(op => `<label><input type="checkbox" data-op="${op}" ${T.ops.has(op) ? 'checked' : ''}>${op}</label>`).join('');
     $('wfrom').value = T.win ? L.fmt(T.win[0]) : ''; $('wto').value = T.win ? L.fmt(T.win[1]) : '';
-    $('wfrom').placeholder = L.toy ? '1' : '00:00'; $('wto').placeholder = L.toy ? '14' : '24:00';
+    $('wfrom').placeholder = L.small ? '1' : '00:00'; $('wto').placeholder = L.small ? String(L.tmax) : '24:00';
     $('partrow').hidden = !L.toy; $('part').value = T.part;
     // drawing
     const viewIds = new Set(r.view.map(e => e.i));
@@ -302,7 +315,7 @@
     let html = '';
     if (!r.inView) html = `<p class="shelf">${esc(T.ent)} is not in this view: there is nothing to trace from. Outside the window or the recorded event types, the trace ends without warning.</p>`;
     else {
-      html += `<p><span class="big">${r.ents.size}</span> entities, <span class="big">${r.kept.size}</span> events${T.k !== null && r.k < r.steps.length ? ' so far' : ''}</p>`;
+      html += `<p><span class="big">${r.ents.size}</span> ${r.ents.size === 1 ? 'entity' : 'entities'}, <span class="big">${r.kept.size}</span> ${r.kept.size === 1 ? 'event' : 'events'}${T.k !== null && r.k < r.steps.length ? ' so far' : ''}</p>`;
       if (T.untimed) html += `<p class="hint">Plain reachability follows every arrow regardless of time, so an event that happened after its effect can look like a cause.</p>`;
       else html += `<table><tr><th>entity</th><th class="num">${T.dir === 'back' ? 'threshold' : 'joined at'}</th></tr>${rows.map(([x, t]) => `<tr><td class="mono">${esc(dn(x))}</td><td class="num mono">${esc(L.fmt(t))}</td></tr>`).join('')}</table>
         <p class="hint">${T.dir === 'back' ? 'Threshold of an entity in the trace: the latest time at which an event can occur and still matter for it (King and Chen\'s time threshold).' : 'Forward tracking keeps an event if its source is in the trace and the event is no earlier than the time the source joined.'}</p>`;
@@ -315,7 +328,7 @@
     $('st-note').textContent = T.k === null ? '' : (r.now ? `t=${L.fmt(r.now.t)}: ${arrowForm(r.now.ev)} (${logForm(r.now.ev)}) · ${fmtReason(r.now.reason, L)}` : 'Press step to read the first event.');
     renderCompare(r);
   }
-  const fmtReason = (s, L) => (L.toy ? s : s.replace(/\((\d+)\)/g, (m, t) => `(${L.fmt(+t)})`)).replace(/w1u(\d+)/g, 'u$1');
+  const fmtReason = (s, L) => (L.small ? s : s.replace(/\((\d+)\)/g, (m, t) => `(${L.fmt(+t)})`)).replace(/w1u(\d+)/g, 'u$1');
   function describe(L, T) {
     const v = [];
     if (T.ops.size < OPS.length) v.push('without ' + OPS.filter(o => !T.ops.has(o) && L.log.some(e => e[3] === o)).join(', '));
@@ -482,7 +495,7 @@
   $('presets').addEventListener('click', e => {
     const b = e.target.closest('[data-preset]'); if (!b) return;
     const [kind, i] = b.dataset.preset.split(':');
-    if (kind === 'toy') applyPreset('toy', TOY_PRESETS[+i][1]); else applyPreset('day:31', DAY_PRESETS[+i][1]);
+    if (kind === 'toy') applyPreset('toy', TOY_PRESETS[+i][1]); else if (kind === 'sshd') applyPreset('sshd', SSHD_PRESETS[+i][1]); else applyPreset('day:31', DAY_PRESETS[+i][1]);
   });
   $('trlog').addEventListener('change', e => {
     const L = getLog(e.target.value);
@@ -508,7 +521,7 @@
   function readWin() {
     const L = getLog(S.tr.logId), a = L.parse($('wfrom').value), b = L.parse($('wto').value);
     if ($('wfrom').value === '' && $('wto').value === '') S.tr.win = null;
-    else S.tr.win = [a === null ? (L.toy ? 1 : 0) : a, b === null ? (L.toy ? 14 : 86400) : b];
+    else S.tr.win = [a === null ? (L.small ? 1 : 0) : a, b === null ? (L.small ? L.tmax : 86400) : b];
     S.tr.k = null; renderTrace();
   }
   $('wfrom').addEventListener('change', readWin); $('wto').addEventListener('change', readWin);
@@ -562,9 +575,9 @@
     setTab('trace');
   });
 
-  // links: #tab=trace, #tab=trace&preset=toy:4 (the examples, counted from 0), #tab=log&log=day:31
-  const m = location.hash.match(/tab=(\w+)/), pr = location.hash.match(/preset=(toy|day):(\d+)/), lg = location.hash.match(/log=(toy|day:\d+)/);
+  // links: #tab=trace, #tab=trace&preset=toy:4 (the examples, counted from 0; also sshd:0), #tab=log&log=day:31, #tab=log&log=sshd
+  const m = location.hash.match(/tab=(\w+)/), pr = location.hash.match(/preset=(toy|day|sshd):(\d+)/), lg = location.hash.match(/log=(toy|sshd|day:\d+)/);
   if (lg) { S.logId = lg[1]; const L = getLog(lg[1]); Object.assign(S.tr, { logId: lg[1], ent: L.dp[0], t: L.dp[1] }); }
-  if (pr) { const P = pr[1] === 'toy' ? TOY_PRESETS : DAY_PRESETS; if (P[+pr[2]]) applyPreset(pr[1] === 'toy' ? 'toy' : 'day:31', P[+pr[2]][1]); }
+  if (pr) { const P = { toy: TOY_PRESETS, day: DAY_PRESETS, sshd: SSHD_PRESETS }[pr[1]]; if (P[+pr[2]]) applyPreset(pr[1] === 'day' ? 'day:31' : pr[1], P[+pr[2]][1]); }
   setTab(m && ['log', 'trace', 'detect', 'atlas', 'graphs', 'about'].includes(m[1]) ? m[1] : 'log');
 })();

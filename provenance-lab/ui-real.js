@@ -34,7 +34,7 @@
   const START = { all: 'whole record', '-3600': 'from 1 h before', '-600': 'from 10 min before', '120': 'from 2 min after', '600': 'from 10 min after' };
 
   const A = { src: 'S1', data: null, raw: {}, conv: Object.assign({}, DEFAULT_CONV), dp: '192.168.223.3', dir: 'both', ops: new Set(OPS6),
-    start: 'all', keep: 100, seed: 1, sys: false, truth: 'strict', zoom: 'attack', runs: [], filter: '', sel: null, busy: false, err: null, memo: null };
+    start: 'all', keep: 100, seed: 1, sys: false, scope: new Set(), hide: '', truth: 'strict', zoom: 'attack', runs: [], filter: '', sel: null, busy: false, err: null, memo: null };
 
   // the data: { key, name, note, log, labels, loose, symptom, attackStart, report }
   let req = 0;
@@ -51,7 +51,7 @@
     if (/^S\d$/.test(A.src)) {
       const ds = await load('atlas-' + A.src), log = PL.decodeDataset(ds);
       return finish({ key, name: `ATLAS ${A.src}`, note: ds.note, source: ds.source, log, labels: ds.labels, loose: ds.loose, symptom: ds.symptom, shipped: true,
-        report: `${fmtN(ds.lines)} log lines, converted with the course converter's defaults (this host ${ds.localIp}, connections both ways, DNS edges, DNS clock offset ${fmtN(ds.offset)} s = ${dur(ds.offset)}).` });
+        report: `${fmtN(ds.lines)} log lines, converted with the course converter's defaults (this host ${ds.localIp}, connections both ways, DNS edges, DNS clock offset ${fmtN(ds.offset)} s = ${dur(ds.offset)}${ds.offsetEstimated !== undefined && ds.offsetEstimated !== ds.offset ? `, checked by hand; the converter's own estimate, ${fmtN(ds.offsetEstimated)} s, is wrong here: see the note` : ''}).` });
     } else {
       let lines;
       if (A.src === 'file') lines = A.raw.file.lines;
@@ -89,9 +89,12 @@
     if (A.ops.size < OPS6.length) v = v.filter(e => A.ops.has(e[3]));
     if (A.start !== 'all') v = v.filter(e => e[0] >= d.attackStart + (+A.start));
     if (A.sys) v = PL.filterSystemReads(v);
+    if (A.scope.size || hideNames().length) v = PL.scopeFilter(v, [...A.scope], hideNames());
     if (A.keep < 100) v = PL.sample(v, A.keep / 100, A.seed);
     return v;
   }
+  const hideNames = () => A.hide.split(',').map(x => x.trim()).filter(Boolean);
+  const CLASS_NAMES = { process: 'processes', 'system file': 'system files', 'other file': 'other files', address: 'network addresses', domain: 'domain names' };
   function traceOf(v, dp, dir) {
     const ts = v.filter(e => e[1] === dp || e[2] === dp).map(e => e[0]);
     if (!ts.length) return null;
@@ -107,11 +110,13 @@
     if (A.ops.size < OPS6.length) v.push('without ' + OPS6.filter(o => !A.ops.has(o)).join(', '));
     if (A.start !== 'all') v.push(START[A.start]);
     if (A.sys) v.push('no system-library reads');
+    if (A.scope.size) v.push('without ' + [...A.scope].map(c => CLASS_NAMES[c]).join(', '));
+    if (hideNames().length) v.push('not monitored: ' + hideNames().join(', '));
     if (A.keep < 100) v.push(`${A.keep} % of events (seed ${A.seed})`);
     return v.length ? v.join(', ') : 'everything recorded';
   }
   function compute(d) {
-    const key = [d.key, A.dp, A.dir, [...A.ops].sort(), A.start, A.keep, A.seed, A.sys].join('|');
+    const key = [d.key, A.dp, A.dir, [...A.ops].sort(), A.start, A.keep, A.seed, A.sys, [...A.scope].sort(), hideNames()].join('|');
     if (A.memo && A.memo.key === key) return A.memo;
     const view = viewOf(d), tr = traceOf(view, A.dp, A.dir);
     A.memo = { key, view, tr, viewEnts: new Set(PL.entities(view)) };
@@ -139,6 +144,13 @@
     }
     $('a-ops').innerHTML = OPS6.filter(op => !A.ops.has(op) || d.log.some(e => e[3] === op)).map(op => `<label><input type="checkbox" data-aop="${op}" ${A.ops.has(op) ? 'checked' : ''}>${op}</label>`).join('');
     $('a-start').value = A.start; $('a-keep').value = A.keep; $('a-keepo').textContent = A.keep + ' %'; $('a-seed').value = A.seed; $('a-seed').disabled = A.keep >= 100; $('a-sys').checked = A.sys;
+    if ($('a-scope').dataset.key !== d.key) {
+      const n = {}; for (const x of d.ents) { const c = PL.entityClass(x); n[c] = (n[c] || 0) + 1; }
+      $('a-scope').innerHTML = PL.SCOPE_CLASSES.map(c => `<label title="${c === 'system file' ? 'under c:/windows, c:/program files, c:/programdata' : c === 'other file' ? 'every other path, such as c:/users/...' : ''}"><input type="checkbox" data-ascope="${c}">${CLASS_NAMES[c]} <span class="hint">${fmtN(n[c] || 0)}</span></label>`).join('');
+      $('a-scope').dataset.key = d.key;
+    }
+    $('a-scope').querySelectorAll('[data-ascope]').forEach(b => { b.checked = !A.scope.has(b.dataset.ascope); });
+    if (document.activeElement !== $('a-hide')) $('a-hide').value = A.hide;
     if ($('a-dplist').dataset.key !== d.key) { $('a-dplist').innerHTML = d.ents.slice(0, 5000).map(x => `<option value="${esc(x)}">`).join(''); $('a-dplist').dataset.key = d.key; }
     $('a-dp').value = A.dp;
     const truth = truthOf(d);
@@ -147,6 +159,13 @@
       : `Every entity that appears on a line ATLAS marked as malicious: ${truth.length}. Wider than the attack: a labelled line also names the processes and files it touched.`;
 
     const { view, tr, viewEnts } = compute(d);
+    if (A.scope.size || hideNames().length) {
+      const outOf = x => A.scope.has(PL.entityClass(x)) || hideNames().some(n => x.includes(n)), lost = truth.filter(outOf);
+      $('a-scopenote').innerHTML = `An event is recorded only if both its entities are monitored. ` +
+        (outOf(A.dp) ? `<b>The detection point itself is not monitored</b>, so there is nothing to trace from. ` : '') +
+        (lost.length ? `${lost.length} of the ${truth.length} ground-truth entities ${lost.length === 1 ? 'is' : 'are'} outside the scope (${lost.map(x => `<span class="mono">${esc(shortName(x))}</span>`).join(', ')}): the trace cannot reach ${lost.length === 1 ? 'it' : 'them'}. ` : 'Every ground-truth entity is inside the scope. ') +
+        'Paths through entities that are not monitored also break, so the trace can miss entities inside the scope too. Nothing in the result says so.';
+    } else $('a-scopenote').innerHTML = 'Untick a type, or name entities, to leave them out of the record: as on a host that does not monitor them.';
     const dirName = { back: 'backtrack', fwd: 'forward track', both: 'backtrack and forward track' }[A.dir];
     $('a-title').textContent = `· ${d.name}: ${dirName} from ${A.dp}`;
     $('a-dpnote').innerHTML = tr ? (A.dir === 'back' ? `Backtrack from its last event in the view, ${at(tr.t1)}.` : A.dir === 'fwd' ? `Forward track from its first event in the view, ${at(tr.t0)}.`
@@ -273,8 +292,8 @@
       : '<p class="hint">No runs yet. The standard rows are those of the plan\'s table for S1: each change to the view on its own, tracing both ways from the attacker\'s address.</p>';
   }
   async function standardRows() {
-    const d = await getData(), keepState = { ops: A.ops, start: A.start, keep: A.keep, seed: A.seed, sys: A.sys, dir: A.dir, dp: A.dp };
-    const set = (o, label) => { Object.assign(A, { ops: new Set(OPS6), start: 'all', keep: 100, seed: 1, sys: false, dir: 'both', dp: d.symptom }, o); A.runs.push(runRow(d, label)); };
+    const d = await getData(), keepState = { ops: A.ops, start: A.start, keep: A.keep, seed: A.seed, sys: A.sys, scope: A.scope, hide: A.hide, dir: A.dir, dp: A.dp };
+    const set = (o, label) => { Object.assign(A, { ops: new Set(OPS6), start: 'all', keep: 100, seed: 1, sys: false, scope: new Set(), hide: '', dir: 'both', dp: d.symptom }, o); A.runs.push(runRow(d, label)); };
     if (!d.ents.includes(d.symptom)) { $('a-runs').innerHTML = `<p class="err">The standard rows trace from ${esc(d.symptom)}, which is not in this record.</p>`; return; }
     $('a-runs').innerHTML = '<p class="prog">Running&hellip;</p>';
     await new Promise(r => setTimeout(r, 20));
@@ -314,6 +333,8 @@
   $('a-keep').addEventListener('input', e => { A.keep = +e.target.value; $('a-keepo').textContent = A.keep + ' %'; clearTimeout(rerender.t); rerender.t = setTimeout(rerender, 120); });
   $('a-seed').addEventListener('change', e => { A.seed = Math.max(1, +e.target.value || 1); rerender(); });
   $('a-sys').addEventListener('change', e => { A.sys = e.target.checked; rerender(); });
+  $('a-scope').addEventListener('change', e => { const c = e.target.dataset.ascope; if (!c) return; if (e.target.checked) A.scope.delete(c); else A.scope.add(c); rerender(); });
+  $('a-hide').addEventListener('change', e => { A.hide = e.target.value; rerender(); });
   $('a-filter').addEventListener('input', e => { A.filter = e.target.value; clearTimeout(renderAtlas.t); renderAtlas.t = setTimeout(renderAtlas, 150); });
   $('a-add').addEventListener('click', async () => { A.runs.push(runRow(await getData())); renderRuns(); });
   $('a-rows').addEventListener('click', standardRows);
@@ -323,7 +344,7 @@
   $('a-node').addEventListener('click', e => { const b = e.target.closest('[data-dpset]'); if (!b) return; A.dp = b.dataset.dpset; rerender(); });
 
   /* ======================= tab 5: StreamSpot ======================= */
-  const G = { tq: 'p99', feat: 'et', scale: 'raw', train: 400, k: 0, repeats: 5, seed: 1, g: 300, thr: null, res: null, runs: [], ss: null };
+  const G = { tq: 'p99', feat: 'et', scale: 'raw', train: 400, k: 20, repeats: 5, seed: 1, g: 300, thr: null, res: null, runs: [], ss: null };
   const MAGIC = 'MAGIC (Jia et al. 2024) learns a representation of each graph with a graph neural network, then scores a test graph by its distance to its k nearest training graphs.';
   const isAttack = g => g >= 300 && g <= 399;
   const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
@@ -331,12 +352,11 @@
   const median = a => { const s = a.slice().sort((x, y) => x - y), n = s.length; return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; };
 
   async function renderGraphs() {
-    press('[data-gfeat]', 'gfeat', G.feat); press('[data-gscale]', 'gscale', G.scale);
     if (!G.ss) {
       try { G.ss = await load('streamspot'); } catch (err) { $('g-scorewrap').innerHTML = `<p class="err">${esc(err.message)}</p>`; return; }
     }
-    const ss = G.ss, k = G.k || Math.max(2, Math.min(Math.floor(G.train * 0.02), 10));
-    $('g-traino').textContent = G.train; $('g-ko').textContent = G.k ? G.k : `auto (${k})`; $('g-repo').textContent = G.repeats;
+    const ss = G.ss, k = G.k;
+    $('g-traino').textContent = G.train; $('g-ko').textContent = k; $('g-repo').textContent = G.repeats;
     $('g-protocol').innerHTML = `As MAGIC evaluates on StreamSpot: train on ${G.train} benign graphs drawn at random; test on the other ${500 - G.train} benign graphs and the 100 attack graphs. A graph's score is its mean distance to its ${k} nearest training graphs, divided by the training graphs' own mean. Repeated ${G.repeats} times with different draws. ${MAGIC}`;
     // scenarios
     $('g-scen').innerHTML = `<table><tr><th>graphs</th><th>scenario</th><th class="num">edges (median)</th><th class="num">nodes (median)</th></tr>${ss.scenarios.map((n, i) => {
@@ -352,7 +372,7 @@
   }
   function run() {
     const ss = G.ss, t = performance.now();
-    const res = PL.knnEval(ss[G.feat], { scale: G.scale, train: G.train, repeats: G.repeats, seed: G.seed, k: G.k || null });
+    const res = PL.knnEval(ss[G.feat], { scale: G.scale, train: G.train, repeats: G.repeats, seed: G.seed, k: G.k });
     res.ms = performance.now() - t;
     G.res = res; G.thr = null; G.resCfg = gcfg();
     const f = res.first, tTrain = trainThr(f);
@@ -431,9 +451,7 @@
         : `Graphs ${Object.keys(ss.samples).join(', ')} also show their first edges.</p>`);
   }
   // events
-  document.querySelectorAll('[data-gfeat]').forEach(b => b.addEventListener('click', () => { G.feat = b.dataset.gfeat; renderGraphs(); }));
-  document.querySelectorAll('[data-gscale]').forEach(b => b.addEventListener('click', () => { G.scale = b.dataset.gscale; renderGraphs(); }));
-  [['g-train', 'train'], ['g-k', 'k'], ['g-rep', 'repeats']].forEach(([id, key]) => $(id).addEventListener('input', e => { G[key] = +e.target.value; if (key === 'k' && G.k < 2) G.k = 0; renderGraphs(); }));   // k=1 is not allowed: the k/(k-1) correction
+  [['g-train', 'train'], ['g-k', 'k'], ['g-rep', 'repeats']].forEach(([id, key]) => $(id).addEventListener('input', e => { G[key] = +e.target.value; renderGraphs(); }));   // k is 10-40 on purpose (see README)
   $('g-seed').addEventListener('change', e => { G.seed = Math.max(1, +e.target.value || 1); renderGraphs(); });
   $('g-run').addEventListener('click', () => { $('g-result').innerHTML = '<p class="prog">Running&hellip;</p>'; setTimeout(run, 20); });
   $('g-g').addEventListener('change', e => { G.g = Math.max(0, Math.min(599, +e.target.value || 0)); e.target.value = G.g; renderGraphs(); });

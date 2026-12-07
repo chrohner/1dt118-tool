@@ -72,6 +72,11 @@ const SYM = '192.168.223.3';
     eq(`D S1 record starts ${o} s from the attack`, row(S1.filter(e => e[0] >= V.attackStart + o), true), V[key]);
   }
   eq('D S1 without system-library reads', row(PL.filterSystemReads(S1), true), V['filter-system-reads']);
+  for (const c of PL.SCOPE_CLASSES) eq(`D S1 scope without the type "${c}"`, row(PL.scopeFilter(S1, [c], []), true), V[`scope-no-${c}`]);
+  eq('F entity types: system file, other file, process, address, domain, other file', ['c:/windows/system32/a.dll', 'c:/users/x/payload.exe', 'c:/users/x/payload.exe_12', '1.2.3.4', 'evil.test', 'c:/'].map(PL.entityClass),
+    ['system file', 'other file', 'process', 'address', 'domain', 'other file']);
+  eq('F an empty scope filter keeps the log as it is', PL.scopeFilter(S1, [], ['']) === S1, true);
+  for (const n of ['.dll', 'firefox', '0xalsaheel.com']) eq(`D S1 scope: ${n} not monitored`, row(PL.scopeFilter(S1, [], [n]), true), V[`scope-hide-${n}`]);
   for (const keep of [0.9, 0.7, 0.5]) for (const seed of [1, 2, 3])
     eq(`D S1 keep ${keep * 100}% of events, seed ${seed}`, row(PL.sample(S1, keep, seed), true), V[`keep${keep}-seed${seed}`]);
 
@@ -94,6 +99,8 @@ const SYM = '192.168.223.3';
   eq('E S1 as in §13.5: 38,550 events, offset 250,093 s, trace 2,246 entities, recall 5 of 6', [S1.length, ds1.offset, tr1.length, PL.recall(tr1, truth) * 6], [38550, 250093, 2246, 5]);
   const lx = X.atlas.S1.excerpts.late;
   eq('E excerpt late (record from 2 min after the attack): recall 4 of 6 as the plan\'s row; offset biased to 250,244 s', [Math.round(lx.recall * 6), lx.offset], [4, 250244]);
+  eq('E DNS clock offsets checked by hand (2026-12-07): S1-S4 use 250,093, 1, 338, 6 s; S2\'s estimate, -144,435 s, is overridden',
+    [...['S1', 'S2', 'S3', 'S4'].map(a => DS[`atlas-${a}`].offset), DS['atlas-S2'].offsetEstimated], [250093, 1, 338, 6, -144435]);
   eq('E S1: the entity the trace misses is a strict-truth entity', truth.filter(x => !tr1.includes(x)).length, 1);
   eq('E S2-S4 symptom traces reach recall 1.00, 0.81, 1.00', ['S2', 'S3', 'S4'].map(a => {
     const t = PL.strictTruth(logs[a], DS[`atlas-${a}`].labels); return Math.round(PL.recall(PL.traceBoth(logs[a], SYM).entities, t) * 100) / 100;

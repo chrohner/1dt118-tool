@@ -38,6 +38,19 @@ T.steps.forEach((w, i) => {
   const g = steps[i];
   eq(`A step ${i + 1} (t=${w.t})`, [g.t, g.s, g.d, g.status, g.reason, g.thr, g.kept], [w.t, w.s, w.d, w.status, w.reason, w.thr, w.kept]);
 });
+// the sshd example of lecture 06, written as a log (export_provlab.py, SSHD)
+const ssh = D.sshd.log, SX = X.sshd;
+eq('A sshd: untimed ancestors of socket:443', PL.untimedAncestors(ssh, 'socket:443'), SX.untimed);
+eq('A sshd: backtrack socket:443@5', pair(PL.backtrack(ssh, 'socket:443', 5)), SX.back);
+eq('A sshd: backtrack debug.txt@3', pair(PL.backtrack(ssh, 'debug.txt', 3)), SX.backDebug);
+eq('A sshd: forward from auth.log@1', pair(PL.forwardtrack(ssh, 'auth.log', 1)), SX.fwd);
+eq('A sshd: backtrack socket:443@5, window from t2', pair(PL.backtrack(ssh.filter(e => e[0] >= 2), 'socket:443', 5)), SX.backWindow2);
+eq('B sshd as checked by hand: the graph of lecture 06 (6 entities, 5 edges, as drawn)',
+  [PL.entities(ssh), ssh.map(e => e[1] + '>' + e[2])],
+  [['agent', 'auth.log', 'debug.txt', 'socket:443', 'sshd', 'syslogd'], ['auth.log>sshd', 'sshd>syslogd', 'syslogd>debug.txt', 'sshd>agent', 'agent>socket:443']]);
+eq('B sshd as checked by hand: the socket depends on auth.log, sshd and agent, not on syslogd or debug.txt',
+  PL.backtrack(ssh, 'socket:443', 5).entities, ['agent', 'auth.log', 'socket:443', 'sshd']);
+eq('B sshd as checked by hand: from t=2 the backtrack ends at sshd', PL.backtrack(ssh.filter(e => e[0] >= 2), 'socket:443', 5).entities, ['agent', 'socket:443', 'sshd']);
 const inc = day(D.incident).log.map(e => e.slice(0, 4)), alert = X.day.alert;
 for (const k of ['A', 'B', 'C', 'D']) {
   const w = X.day[k], sub = PL.windowed(inc, w.window[0], w.window[1]), ents = PL.entities(sub);

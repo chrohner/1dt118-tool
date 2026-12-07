@@ -433,6 +433,67 @@ window.PL_EXPECTED = {
    }
   ]
  },
+ "sshd": {
+  "untimed": [
+   "agent",
+   "auth.log",
+   "sshd"
+  ],
+  "back": [
+   [
+    "agent",
+    "auth.log",
+    "socket:443",
+    "sshd"
+   ],
+   [
+    1,
+    4,
+    5
+   ]
+  ],
+  "backDebug": [
+   [
+    "auth.log",
+    "debug.txt",
+    "sshd",
+    "syslogd"
+   ],
+   [
+    1,
+    2,
+    3
+   ]
+  ],
+  "fwd": [
+   [
+    "agent",
+    "auth.log",
+    "debug.txt",
+    "socket:443",
+    "sshd",
+    "syslogd"
+   ],
+   [
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  ],
+  "backWindow2": [
+   [
+    "agent",
+    "socket:443",
+    "sshd"
+   ],
+   [
+    4,
+    5
+   ]
+  ]
+ },
  "day": {
   "A": {
    "window": [

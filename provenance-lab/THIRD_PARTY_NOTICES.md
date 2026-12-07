@@ -8,7 +8,7 @@ The files in `datasets/` and `expected-datasets.js` are derived from two dataset
 - Paper: Alsaheel, A. et al. (2021). ATLAS: a sequence-based learning approach for attack investigation. *USENIX Security*, 3005–3022.
 - Licence: Apache License 2.0.
 - Changes made:
-  - `datasets/atlas-S1.js` … `atlas-S4.js`: each attack's preprocessed log (`output/testing_preprocessed_logs_*`) was converted into events (time, source, sink, operation) by the course converter `atlas_convert.py`. The files hold the events, the entity names, ATLAS's labels (`malicious_labels.txt`) and the entities on labelled lines.
+  - `datasets/atlas-S1.js` … `atlas-S4.js`: each attack's preprocessed log (`output/testing_preprocessed_logs_*`) was converted into events (time, source, sink, operation) by the course converter `atlas_convert.py`; for S2 the DNS clock offset was set to 1 s, checked by hand, instead of the converter's estimate. The files hold the events, the entity names, ATLAS's labels (`malicious_labels.txt`) and the entities on labelled lines.
   - `datasets/atlas-S1-raw.js`: two excerpts of S1's preprocessed log, unchanged lines, compressed with gzip and encoded as base64.
   - Nothing else from the archives is included.
 
